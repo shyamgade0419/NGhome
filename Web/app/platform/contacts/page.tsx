@@ -16,6 +16,7 @@ import { PlatformShell } from '@/components/platform/PlatformShell';
 import { DButton, DTable, Empty, Loading, PageHeader, Pill, TableWrap, Td } from '@/components/platform/ui';
 import { downloadCsv, toCsv } from '@/lib/csv';
 import { cn } from '@/lib/utils';
+import { localDay } from '@/lib/localDay';
 
 type Filter = 'all' | 'active' | 'suspended';
 
@@ -71,7 +72,7 @@ export default function PlatformContactsPage() {
       ['Society', 'Status', 'Admin name', 'Email', 'Phone'],
       visible.map((r) => [r.society, r.isActive ? 'Active' : 'Suspended', r.name, r.email, r.phone]),
     );
-    downloadCsv(`nghome-contacts-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+    downloadCsv(`nghome-contacts-${localDay()}.csv`, csv);
   };
 
   const chips: { key: Filter; label: string }[] = [

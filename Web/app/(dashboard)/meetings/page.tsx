@@ -14,12 +14,13 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatDate, cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { localDay } from '@/lib/localDay';
 
 function AddMeetingModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
     title: '',
-    meetingDate: new Date().toISOString().split('T')[0],
+    meetingDate: localDay(),
     location: '',
     agenda: '',
   });

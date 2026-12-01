@@ -14,6 +14,7 @@ import { PageSpinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { formatCurrency, formatDate, parseDecimalLike, cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { localDay } from '@/lib/localDay';
 
 const MONTH_NAMES = [
   '', 'January', 'February', 'March', 'April', 'May', 'June',
@@ -185,7 +186,7 @@ function UpiPayCard({
       form.append('maintenanceBillId', bill.id);
       form.append('billingPeriodId', bill.billingPeriodId);
       form.append('amount', String(pending));
-      form.append('paymentDate', new Date().toISOString().split('T')[0]);
+      form.append('paymentDate', localDay());
       form.append('paymentMethod', 'UPI');
       form.append('utrNumber', utr.trim());
       if (receipt) form.append('proof', receipt);

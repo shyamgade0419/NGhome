@@ -28,6 +28,7 @@ import { formatCurrency, formatDate, cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { can } from '@/lib/permissions';
 import toast from 'react-hot-toast';
+import { localDay } from '@/lib/localDay';
 
 /* ── WhatsApp helpers ──────────────────────────────────────────
    No API needed — wa.me links open WhatsApp with a pre-filled
@@ -90,8 +91,6 @@ const PAYMENT_METHODS = [
   { value: 'OTHER', label: 'Other' },
 ];
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
-
 const MONTH_NAMES = [
   '', 'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -143,7 +142,7 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
 
   /* Mark a flat's bill as paid (admin / accountant) */
   const [payingBill, setPayingBill] = useState<MaintenanceBill | null>(null);
-  const [pay, setPay] = useState({ amount: '', date: todayIso(), method: 'CASH', accountId: '', reference: '', notes: '' });
+  const [pay, setPay] = useState({ amount: '', date: localDay(), method: 'CASH', accountId: '', reference: '', notes: '' });
   const [payError, setPayError] = useState<string | null>(null);
   const { data: accountList } = useQuery({
     queryKey: ['accounts'],
@@ -157,7 +156,7 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
     setPayError(null);
     setPay({
       amount: String(parseFloat(bill.pendingAmount ?? '0')),
-      date: todayIso(),
+      date: localDay(),
       method: 'CASH',
       accountId: accounts.length === 1 ? accounts[0].id : '',
       reference: '',

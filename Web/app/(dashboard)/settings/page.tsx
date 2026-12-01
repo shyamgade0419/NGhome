@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/Badge';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { initials, roleLabel } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { localMonth } from '@/lib/localDay';
 
 /* ─── helpers ───────────────────────────────────────────────────── */
 // Admin = SOCIETY_ADMIN in current society, OR platform admin (full access)
@@ -450,7 +451,7 @@ function BillingConfigSection({ admin }: { admin: boolean }) {
 /* ─── Add Billing Rule Modal ────────────────────────────────────── */
 function AddBillingRuleModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = localMonth();
   const [form, setForm] = useState<RuleForm>({
     kind: 'MAINTENANCE',
     name: 'Monthly maintenance',

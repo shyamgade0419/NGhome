@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { localDay } from '@/lib/localDay';
 
 const MONTHS = [
   { value: '1', label: 'January' }, { value: '2', label: 'February' },
@@ -39,7 +40,7 @@ function AddEmployeeModal({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({
     name: '', designation: '', employeeCode: '',
     phone: '', email: '',
-    joinDate: new Date().toISOString().split('T')[0],
+    joinDate: localDay(),
     baseSalary: '',
   });
 

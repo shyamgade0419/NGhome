@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/Table';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { formatDate, parseDecimalLike, cn } from '@/lib/utils';
+import { localDay } from '@/lib/localDay';
 
 /** Rupees, with paise when there are any (₹4,000.50, not ₹4,000.5). */
 function formatCurrency(value: unknown): string {
@@ -38,8 +39,6 @@ function formatCurrency(value: unknown): string {
     maximumFractionDigits: 2,
   }).format(n);
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 const ACTION_LABEL: Record<OpeningPlanItem['action'], { text: string; variant: 'success' | 'info' | 'warning' | 'danger' | 'muted' }> = {
   CREATE: { text: 'New', variant: 'success' },
@@ -337,7 +336,7 @@ export default function OpeningBalancesPage() {
   const [onlyWithBalance, setOnlyWithBalance] = useState(false);
   const [showImport, setShowImport] = useState(false);
 
-  const asOfDate = asOf || (data?.asOfDate ? data.asOfDate.slice(0, 10) : today());
+  const asOfDate = asOf || (data?.asOfDate ? data.asOfDate.slice(0, 10) : localDay());
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -444,7 +443,7 @@ export default function OpeningBalancesPage() {
             <input
               type="date"
               value={asOfDate}
-              max={today()}
+              max={localDay()}
               onChange={(e) => setAsOf(e.target.value)}
               className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400"
             />

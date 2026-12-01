@@ -20,6 +20,7 @@ import toast from 'react-hot-toast';
 import { billingPeriodLabel } from '@/lib/types';
 import { can } from '@/lib/permissions';
 import { chargeFor, describeLimit, type UsageLimit } from '@/lib/waterUsageLimit';
+import { localDay } from '@/lib/localDay';
 
 /* ── Types ────────────────────────────────────────────────────── */
 interface FlatReading {
@@ -205,7 +206,7 @@ export default function WaterBillingPage() {
       if (!validReadings.length) throw new Error('Enter readings for at least one flat');
       if (!selectedPeriodId) throw new Error('Select a billing period');
       return waterApi.allocatePeriodCosts(selectedPeriodId, {
-        readingDate: new Date().toISOString().slice(0, 10),
+        readingDate: localDay(),
         municipalWaterBill: parseFloat(costs.municipalWaterBill) || 0,
         tankerCost: parseFloat(costs.tankerCost) || 0,
         commonElectricityBill: parseFloat(costs.commonElectricityBill) || 0,

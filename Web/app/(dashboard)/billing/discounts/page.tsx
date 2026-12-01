@@ -17,8 +17,7 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@/components/ui/Table';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { formatDate } from '@/lib/utils';
-
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+import { localMonth } from '@/lib/localDay';
 
 function AddDiscountModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
@@ -31,7 +30,7 @@ function AddDiscountModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [type, setType] = useState<DiscountType>('FIXED');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
-  const [from, setFrom] = useState(thisMonth());
+  const [from, setFrom] = useState(localMonth());
   const [until, setUntil] = useState('');
 
   const amount = parseMoney(value);
