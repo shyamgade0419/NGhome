@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { billingPeriodLabel } from '@/lib/types';
+import { addDays, istToday } from '@/lib/attendance';
 import type { MaintenanceBill } from '@/lib/types';
 import { Header } from '@/components/layout/Header';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -250,6 +251,22 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
     onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Failed to close period'),
   });
 
+  /* Correct the due date; the server removes the late fines charged against the old one */
+  const [newDueDate, setNewDueDate] = useState<string | null>(null);
+  const dueDateMutation = useMutation({
+    mutationFn: (date: string) => billingApi.changeDueDate(id, date).then((r: any) => r.data ?? r),
+    onSuccess: (r: { finesRemoved: number; finesKept: number }) => {
+      toast.success(
+        `Due date changed. Late fine removed from ${r.finesRemoved} bill${r.finesRemoved === 1 ? '' : 's'}` +
+          (r.finesKept ? `; kept on ${r.finesKept} where it was already paid` : ''),
+        { duration: 6000 },
+      );
+      setNewDueDate(null);
+      qc.invalidateQueries();
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Could not change the due date'),
+  });
+
   /* Late fines: run the pass now, and waive one bill's */
   const applyFinesMutation = useMutation({
     mutationFn: () => billingApi.applyLateFees().then((r: any) => r.data ?? r),
@@ -293,6 +310,10 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
   const canApplyFines = isAdmin && ['PUBLISHED', 'PARTIALLY_PAID'].includes(status);
   // Waiving a fine is the admin's call, not the accountant's.
   const canWaive = activeMembership?.role === 'SOCIETY_ADMIN' || !!user?.isPlatformAdmin;
+
+  // Admin only, like waiving: changing the date takes fines off.
+  const canChangeDueDate = canWaive && status !== 'CLOSED' && period.kind !== 'OPENING';
+  const tomorrow = addDays(istToday(), 1);
 
   const reportBills: any[] = reportData?.bills ?? [];
 
@@ -340,6 +361,11 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
                       loading={publishMutation.isPending}
                     >
                       <Send size={13} className="mr-1.5" /> Publish
+                    </Button>
+                  )}
+                  {canChangeDueDate && (
+                    <Button size="sm" variant="secondary" onClick={() => setNewDueDate('')}>
+                      Change due date
                     </Button>
                   )}
                   {canApplyFines && (
@@ -961,6 +987,27 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
           main { padding: 0 !important; }
         }
       `}</style>
+
+      {/* ── Correct the due date ─────────────────────────────────────────────── */}
+      <Modal open={newDueDate !== null} onClose={() => setNewDueDate(null)} title="Change due date">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Now due {formatDate(period.dueDate)}. Late fines charged against that date will be removed, and residents
+            will be told the new date.
+          </p>
+          <Input label="New due date" type="date" min={tomorrow} value={newDueDate ?? ''} onChange={(ev) => setNewDueDate(ev.target.value)} />
+          <div className="flex justify-end gap-3">
+            <Button type="button" variant="outline" onClick={() => setNewDueDate(null)}>Cancel</Button>
+            <Button
+              disabled={!newDueDate || newDueDate < tomorrow}
+              loading={dueDateMutation.isPending}
+              onClick={() => newDueDate && dueDateMutation.mutate(newDueDate)}
+            >
+              Save
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* ── Mark a flat's bill as paid ───────────────────────────────────────── */}
       <Modal

@@ -9,6 +9,7 @@ import { WaiveLateFeeDto } from './dto/waive-late-fee.dto';
 import { CreateBillingPeriodDto } from './dto/create-billing-period.dto';
 import { AdjustBillDto } from './dto/adjust-bill.dto';
 import { BillNotesDto } from './dto/bill-notes.dto';
+import { ChangeDueDateDto } from './dto/change-due-date.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../common/guards/tenant.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -81,6 +82,19 @@ export class BillingController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.billingService.deletePeriod(societyId, periodId, user.id);
+  }
+
+  @Patch('periods/:periodId/due-date')
+  @UseGuards(RolesGuard)
+  @Roles(SystemRole.SOCIETY_ADMIN)
+  @ApiOperation({ summary: 'Correct the due date (admin only); late fines charged against the old date are removed' })
+  changeDueDate(
+    @SocietyId() societyId: string,
+    @Param('periodId') periodId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangeDueDateDto,
+  ) {
+    return this.billingService.changeDueDate(societyId, periodId, dto.dueDate, user.id);
   }
 
   @Post('periods/:periodId/generate')

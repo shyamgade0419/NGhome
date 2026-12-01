@@ -83,6 +83,10 @@ export const billingApi = {
   generateBills: (periodId: string): Promise<{ data: { generated: number; errors: number } }> =>
     api.post(`/billing/periods/${periodId}/generate`),
 
+  /** Correct the due date; late fines charged against the old one are removed. */
+  changeDueDate: (periodId: string, dueDate: string): Promise<{ data: { finesRemoved: number; finesKept: number } }> =>
+    api.patch(`/billing/periods/${periodId}/due-date`, { dueDate }),
+
   publishPeriod: (periodId: string): Promise<{ data: BillingPeriod }> =>
     api.post(`/billing/periods/${periodId}/publish`),
 

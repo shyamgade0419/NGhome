@@ -177,7 +177,7 @@ describe('API Tenant Isolation (e2e)', () => {
       const m = String(now.getMonth() + 1).padStart(2, '0');
       const start = `${y}-${m}-01`;
       const end = `${y}-${m}-28`;
-      const due = `${y}-${m}-15`;
+      const due = `${y + 1}-${m}-15`;
 
       const aRes = await request(app.getHttpServer())
         .post('/api/v1/billing/periods')

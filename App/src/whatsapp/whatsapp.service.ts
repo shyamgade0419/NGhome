@@ -238,6 +238,23 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     return added;
   }
 
+  /**
+   * A period's due date was corrected. Whatever was written with the old date is cleared (waiting reminders and fine
+   * notices are dropped) and the bill message goes again with the new date and amount, also to those who had it.
+   */
+  async requeueForNewDueDate(societyId: string, periodId: string, bills: { id: string; flatId: string }[]): Promise<number> {
+    await this.prisma.whatsappMessage.deleteMany({
+      where: {
+        societyId,
+        OR: [
+          { dedupeKey: { in: bills.flatMap((b) => [`published:${b.id}`, `fine:${b.id}`]) } },
+          ...bills.map((b) => ({ status: 'PENDING', dedupeKey: { startsWith: `reminder:${b.flatId}:` } })),
+        ],
+      },
+    });
+    return this.enqueuePublished(societyId, periodId);
+  }
+
   /** A late fine was added to a bill: tell the flat's contact, with the new amount due. */
   async enqueueFine(societyId: string, billId: string): Promise<boolean> {
     const settings = await this.active(societyId);

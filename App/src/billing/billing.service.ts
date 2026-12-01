@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { NO_USAGE, PeriodUsage, deleteBlocker } from './billing-period-delete';
 import { applyCreditToPeriod } from './advance-credit';
+import { assertFutureDueDate } from './due-date';
+import { refreshPeriodTotals } from './period-totals';
 import { DiscountRule, discountFor } from './flat-discounts';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -34,6 +36,8 @@ export class BillingService {
   ) {}
 
   async createPeriod(societyId: string, dto: CreateBillingPeriodDto) {
+    assertFutureDueDate(dto.dueDate);
+
     const existing = await this.prisma.billingPeriod.findFirst({
       where: { societyId, periodYear: dto.periodYear, periodMonth: dto.periodMonth },
     });
@@ -268,6 +272,8 @@ export class BillingService {
     if (period.status !== BillingPeriodStatus.REVIEW && period.status !== BillingPeriodStatus.CALCULATED) {
       throw new BadRequestException('Period must be in CALCULATED or REVIEW status to publish');
     }
+    // A draft can sit for weeks: its date may have been ahead when it was made and be gone now.
+    assertFutureDueDate(period.dueDate);
 
     const published = await this.prisma.$transaction(async (tx) => {
       // Lock the flats that hold advance credit before touching any bill — the order a payment's
@@ -327,6 +333,92 @@ export class BillingService {
     );
 
     return published;
+  }
+
+  /**
+   * Correct a period's due date. The late fines charged against the old date come off, and those bills can be fined
+   * again only if they are still unpaid after the new date. A fine already paid stays, since taking it off would
+   * leave the flat having paid more than its bill.
+   */
+  async changeDueDate(societyId: string, periodId: string, dueDate: string, actorId: string) {
+    const period = await this.findPeriod(societyId, periodId);
+    if (period.kind === BillingPeriodKind.OPENING) throw new BadRequestException('Opening balances have no due date to change.');
+    if (period.status === BillingPeriodStatus.CLOSED) {
+      throw new BadRequestException('The period is closed, so its bills cannot be changed.');
+    }
+    assertFutureDueDate(dueDate);
+    const day = dueDate.slice(0, 10);
+    const newDate = new Date(day);
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Hold the bills while they are rewritten, so a payment or a fine landing now is counted after.
+      await tx.$queryRaw`SELECT id FROM maintenance_bills WHERE "billingPeriodId" = ${periodId} AND "societyId" = ${societyId} FOR UPDATE`;
+      const bills = await tx.maintenanceBill.findMany({ where: { billingPeriodId: periodId, societyId } });
+
+      let finesRemoved = 0;
+      let finesKept = 0;
+      for (const bill of bills) {
+        const fined = bill.lateFee.greaterThan(0);
+        const total = bill.totalAmount.minus(bill.lateFee);
+        if (fined && bill.paidAmount.greaterThan(total)) {
+          finesKept += 1;
+          await tx.maintenanceBill.update({ where: { id: bill.id }, data: { dueDate: newDate } });
+          continue;
+        }
+        const pending = total.minus(bill.paidAmount);
+        await tx.maintenanceBill.update({
+          where: { id: bill.id },
+          data: {
+            dueDate: newDate,
+            lateFeeAppliedAt: null,
+            ...(fined ? { lateFee: 0, totalAmount: total, pendingAmount: pending, isPaid: pending.lessThanOrEqualTo(0) } : {}),
+          },
+        });
+        if (fined) {
+          await tx.billLineItem.deleteMany({ where: { maintenanceBillId: bill.id, componentType: 'LATE_FEE' } });
+          finesRemoved += 1;
+        }
+      }
+
+      await tx.billingPeriod.update({ where: { id: periodId }, data: { dueDate: newDate } });
+      await refreshPeriodTotals(tx, societyId, periodId);
+      await tx.auditLog.create({
+        data: {
+          societyId,
+          actorId,
+          action: 'BILL_MODIFIED',
+          entityType: 'BillingPeriod',
+          entityId: periodId,
+          oldValues: { dueDate: period.dueDate.toISOString().slice(0, 10) },
+          newValues: { dueDate: day, finesRemoved, finesKept },
+        },
+      });
+      return { finesRemoved, finesKept, bills: bills.map((b) => ({ id: b.id, flatId: b.flatId, isPublished: b.isPublished })) };
+    });
+
+    // Residents are only told when they have already seen the bills.
+    if (result.bills.some((b) => b.isPublished)) {
+      const label = newDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const month = `${MONTH_NAMES[period.periodMonth] ?? ''} ${period.periodYear}`.trim();
+      await this.notifications.notifyQuietly(
+        () =>
+          this.notifications.send(societyId, {
+            title: `${month} due date corrected`,
+            body: `Your maintenance bill for ${month} is now due on ${label}.`,
+            type: 'BILL_PUBLISHED',
+            data: { billingPeriodId: periodId },
+          }),
+        `due date of period ${periodId} changed`,
+      );
+      await this.notifications.notifyQuietly(
+        async () => {
+          await this.whatsapp?.requeueForNewDueDate(societyId, periodId, result.bills);
+        },
+        `due date of period ${periodId} changed (WhatsApp)`,
+      );
+    }
+
+    return { dueDate: day, finesRemoved: result.finesRemoved, finesKept: result.finesKept };
   }
 
   async closePeriod(societyId: string, periodId: string, closedById: string) {

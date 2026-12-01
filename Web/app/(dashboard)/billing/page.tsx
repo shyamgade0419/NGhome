@@ -10,6 +10,7 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { billingApi } from '@/lib/api/endpoints';
 import { billingPeriodLabel } from '@/lib/types';
+import { addDays, istToday } from '@/lib/attendance';
 import type { BillingPeriod } from '@/lib/types';
 import { Header } from '@/components/layout/Header';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -30,7 +31,7 @@ const createPeriodSchema = z.object({
   periodMonth: z.coerce.number().min(1).max(12),
   startDate: z.string().min(1, 'Required'),
   endDate: z.string().min(1, 'Required'),
-  dueDate: z.string().min(1, 'Required'),
+  dueDate: z.string().min(1, 'Required').refine((d) => d > istToday(), 'The due date must be a future date'),
 });
 type CreatePeriodForm = z.infer<typeof createPeriodSchema>;
 
@@ -57,7 +58,7 @@ export default function BillingPage() {
       setShowModal(false);
       reset();
     },
-    onError: () => toast.error('Failed to create billing period'),
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Failed to create billing period'),
   });
 
   const generateMutation = useMutation({
@@ -94,7 +95,7 @@ export default function BillingPage() {
       toast.success('Period published to residents');
       qc.invalidateQueries({ queryKey: ['billing-periods'] });
     },
-    onError: () => toast.error('Failed to publish period'),
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Failed to publish period'),
   });
 
   return (
@@ -218,7 +219,7 @@ export default function BillingPage() {
             <Input label="Start Date" type="date" error={errors.startDate?.message} {...register('startDate')} />
             <Input label="End Date" type="date" error={errors.endDate?.message} {...register('endDate')} />
           </div>
-          <Input label="Due Date" type="date" error={errors.dueDate?.message} {...register('dueDate')} />
+          <Input label="Due Date" type="date" min={addDays(istToday(), 1)} error={errors.dueDate?.message} {...register('dueDate')} />
           <div className="flex justify-end gap-3 pt-2">
             <Button type="button" variant="outline" onClick={() => { setShowModal(false); reset(); }}>Cancel</Button>
             <Button type="submit" loading={createMutation.isPending}>Create Period</Button>

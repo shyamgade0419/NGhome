@@ -50,15 +50,20 @@ function lastDayOfMonth(year: number, month1to12: number): Date {
  * it, shown read-only so nothing is hidden, and only the due date stays
  * editable since that's genuine society policy rather than arithmetic.
  */
+/** The picked calendar day as YYYY-MM-DD. toISOString() would give the day before in India. */
+const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 function CreatePeriodModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const now = new Date();
   const [periodDate, setPeriodDate] = useState(new Date(now.getFullYear(), now.getMonth(), 1));
   // Default due date follows the common convention of the 10th of the month
   // being billed; admins who bill in arrears just move it forward.
-  const [dueDate, setDueDate] = useState(
-    new Date(now.getFullYear(), now.getMonth(), 10),
-  );
+  // The due date must be in the future, so once the 10th has come it starts at tomorrow.
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tenth = new Date(now.getFullYear(), now.getMonth(), 10);
+  const [dueDate, setDueDate] = useState(tenth > tomorrow ? tenth : tomorrow);
   const [notes, setNotes] = useState('');
   const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const [showDuePicker, setShowDuePicker] = useState(false);
@@ -73,9 +78,9 @@ function CreatePeriodModal({ onClose }: { onClose: () => void }) {
       billingApi.createBillingPeriod({
         periodYear,
         periodMonth,
-        startDate: startDate.toISOString().split('T')[0],
-        endDate: endDate.toISOString().split('T')[0],
-        dueDate: dueDate.toISOString().split('T')[0],
+        startDate: localDay(startDate),
+        endDate: localDay(endDate),
+        dueDate: localDay(dueDate),
         notes: notes.trim() || undefined,
       }),
     onSuccess: () => {
@@ -144,6 +149,7 @@ function CreatePeriodModal({ onClose }: { onClose: () => void }) {
             {showDuePicker && (
               <DateTimePicker
                 value={dueDate}
+                minimumDate={tomorrow}
                 mode="date"
                 display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                 onChange={(_: DateTimePickerEvent, d?: Date) => {
