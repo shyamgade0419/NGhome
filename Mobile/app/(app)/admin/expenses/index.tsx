@@ -40,6 +40,7 @@ import { ExpenseReceipts } from '@/components/expenses/ExpenseReceipts';
 import { Receipt, StoredReceipt } from '@/utils/receipts';
 import { EXPENSE_CATEGORIES } from '@/utils/expenseCorrections';
 import { EditExpenseSheet, ExpenseHistorySheet } from '@/components/expenses/ExpenseCorrectionSheets';
+import { localDay } from '@/utils/localDay';
 
 interface Expense {
   id: string;
@@ -88,7 +89,7 @@ function AddExpenseModal({ visible, onClose, lockedThrough }: { visible: boolean
     description: '',
     amount: '',
     category: CATEGORIES[0],
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: localDay(),
     vendorPayee: '',
     notes: '',
   });
@@ -143,7 +144,7 @@ function AddExpenseModal({ visible, onClose, lockedThrough }: { visible: boolean
       setFundId(null);
       setForm({
         description: '', amount: '', category: CATEGORIES[0],
-        expenseDate: new Date().toISOString().slice(0, 10),
+        expenseDate: localDay(),
         vendorPayee: '', notes: '',
       });
     },
@@ -231,7 +232,7 @@ function AddExpenseModal({ visible, onClose, lockedThrough }: { visible: boolean
                 maximumDate={new Date()}
                 onChange={(_: DateTimePickerEvent, date?: Date) => {
                   setShowExpenseDatePicker(Platform.OS === 'ios');
-                  if (date) set('expenseDate')(date.toISOString().slice(0, 10));
+                  if (date) set('expenseDate')(localDay(date));
                 }}
               />
             )}

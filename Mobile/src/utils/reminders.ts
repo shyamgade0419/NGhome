@@ -1,3 +1,5 @@
+import { localDay } from './localDay';
+
 /** One unpaid flat in a period, with who a reminder goes to and the message worded from the society's template. */
 export interface BillReminder {
   billId: string;
@@ -46,7 +48,7 @@ export function validPaymentDate(value: string, today = new Date()): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return false;
-  return d.getTime() <= new Date(today.toISOString().slice(0, 10) + 'T00:00:00Z').getTime();
+  return d.getTime() <= new Date(`${localDay(today)}T00:00:00Z`).getTime();
 }
 
 /** What the settings screen shows about WhatsApp automation. */

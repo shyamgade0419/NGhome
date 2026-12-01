@@ -34,6 +34,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
 import { colors, spacing, typography, radius } from '@/theme';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { localDay } from '@/utils/localDay';
 
 // ── Detail / minutes sheet ───────────────────────────────────────────────────
 
@@ -169,7 +170,7 @@ function CreateMeetingModal({ onClose }: { onClose: () => void }) {
   const [showDate, setShowDate] = useState(false);
   const [form, setForm] = useState({
     title: '',
-    meetingDate: new Date().toISOString().split('T')[0],
+    meetingDate: localDay(),
     location: '',
     agenda: '',
   });
@@ -219,7 +220,7 @@ function CreateMeetingModal({ onClose }: { onClose: () => void }) {
                 display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                 onChange={(_: DateTimePickerEvent, d?: Date) => {
                   setShowDate(Platform.OS === 'ios');
-                  if (d) setForm((f) => ({ ...f, meetingDate: d.toISOString().split('T')[0] }));
+                  if (d) setForm((f) => ({ ...f, meetingDate: localDay(d) }));
                 }}
               />
             )}

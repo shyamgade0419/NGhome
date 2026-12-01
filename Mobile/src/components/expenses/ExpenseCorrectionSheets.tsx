@@ -18,6 +18,7 @@ import {
   EXPENSE_CATEGORIES, categoryChoices, changedFields, describeChanges, editValuesOf, paidAmountEffect, validateEdit,
   type ExpenseEditValues, type ExpenseLike, type HistoryEntry,
 } from '@/utils/expenseCorrections';
+import { localDay } from '@/utils/localDay';
 
 export interface CorrectableExpense extends ExpenseLike {
   id: string;
@@ -143,10 +144,7 @@ export function EditExpenseSheet({ expense, onClose }: { expense: CorrectableExp
             onChange={(_: DateTimePickerEvent, date?: Date) => {
               setShowDate(Platform.OS === 'ios');
               if (date) {
-                const y = date.getFullYear();
-                const m = String(date.getMonth() + 1).padStart(2, '0');
-                const d = String(date.getDate()).padStart(2, '0');
-                set('expenseDate')(`${y}-${m}-${d}`);
+                set('expenseDate')(localDay(date));
               }
             }}
           />

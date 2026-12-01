@@ -70,13 +70,6 @@ export function saveMessage(res: OpeningSaveResult): string {
   return parts.join('\n');
 }
 
-/** The date as yyyy-mm-dd, in the device's own day (not UTC, which can be yesterday). */
-export function isoDay(d: Date): string {
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
-
 // ── Loading a file of balances ──────────────────────────────────────────────
 
 /** One row read from a file. `line` counts the header as line 1, so it matches what the person sees in Excel. */

@@ -31,6 +31,7 @@ import { PayOnlineCard } from '@/components/payments/PayOnlineCard';
 import { colors, spacing, typography, radius } from '@/theme';
 import { toNum, inr } from '@/utils/format';
 import { totalDue, earlierDue } from '@/utils/dues';
+import { localDay } from '@/utils/localDay';
 
 // NEFT and RTGS used to also be listed as their own buttons, redundant
 // with "Bank Transfer / NEFT / RTGS" above (still a valid backend
@@ -123,7 +124,7 @@ export default function SubmitPaymentScreen() {
     resolver: zodResolver(schema),
     defaultValues: {
       amount: owedStr,
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: localDay(),
       paymentMethod: 'UPI',
     },
   });
@@ -255,7 +256,7 @@ export default function SubmitPaymentScreen() {
                       maximumDate={new Date()}
                       onChange={(_: DateTimePickerEvent, date?: Date) => {
                         setShowDatePicker(Platform.OS === 'ios');
-                        if (date) onChange(date.toISOString().split('T')[0]);
+                        if (date) onChange(localDay(date));
                       }}
                     />
                   )}

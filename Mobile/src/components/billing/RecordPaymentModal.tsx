@@ -12,6 +12,7 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { MaintenanceBill } from '@/types/billing.types';
 import { inr, toNum } from '@/utils/format';
 import { validPaymentDate } from '@/utils/reminders';
+import { localDay } from '@/utils/localDay';
 
 const METHODS: { value: string; label: string }[] = [
   { value: 'CASH', label: 'Cash' },
@@ -20,8 +21,6 @@ const METHODS: { value: string; label: string }[] = [
   { value: 'CHEQUE', label: 'Cheque' },
   { value: 'OTHER', label: 'Other' },
 ];
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * The admin or accountant records that a flat has paid: cash handed over, a cheque, a transfer seen in the bank.
@@ -32,7 +31,7 @@ export function RecordPaymentModal({ bill, periodId, onClose }: { bill: Maintena
   const qc = useQueryClient();
   const pending = toNum(bill.pendingAmount);
   const [amount, setAmount] = useState(String(pending));
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(localDay());
   const [method, setMethod] = useState('CASH');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');

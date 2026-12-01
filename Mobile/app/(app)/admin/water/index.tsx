@@ -30,6 +30,7 @@ import {
   DEFAULT_LIMIT_FORM, MODE_OPTIONS, chargeFor, describeLimit, formFromSaved, limitFromForm, validateLimitForm,
   type UsageLimitForm,
 } from '@/utils/waterUsageLimit';
+import { localDay } from '@/utils/localDay';
 
 /* ── Cost input row ──────────────────────────────────────────────── */
 function CostRow({
@@ -252,7 +253,7 @@ export default function WaterReadingsScreen() {
   // Society-wide costs
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [costs, setCosts] = useState({
-    readingDate: new Date().toISOString().split('T')[0],
+    readingDate: localDay(),
     municipalWaterBill: '',
     tankerCost: '',
     commonElectricityBill: '',
@@ -638,7 +639,7 @@ export default function WaterReadingsScreen() {
                 maximumDate={new Date()}
                 onChange={(_: DateTimePickerEvent, date?: Date) => {
                   setShowDatePicker(Platform.OS === 'ios');
-                  if (date) setCosts((c) => ({ ...c, readingDate: date.toISOString().split('T')[0] }));
+                  if (date) setCosts((c) => ({ ...c, readingDate: localDay(date) }));
                 }}
               />
             )}

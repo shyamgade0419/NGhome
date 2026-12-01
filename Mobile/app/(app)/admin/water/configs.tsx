@@ -50,6 +50,7 @@ import { Button } from '@/components/ui/Button';
 import { colors, spacing, typography, radius } from '@/theme';
 import { inr } from '@/utils/format';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { localDay } from '@/utils/localDay';
 
 const MODELS: { value: ConfigurableWaterBillingModel; label: string }[] = [
   { value: 'PER_KL', label: 'Per KL' },
@@ -92,7 +93,7 @@ function CreateConfigModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [model, setModel] = useState<ConfigurableWaterBillingModel>('PER_KL');
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().split('T')[0]);
+  const [effectiveFrom, setEffectiveFrom] = useState(localDay());
   const [showDate, setShowDate] = useState(false);
 
   // Model-specific fields — kept as plain strings, parsed on submit.
@@ -187,7 +188,7 @@ function CreateConfigModal({ onClose }: { onClose: () => void }) {
                 display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                 onChange={(_: DateTimePickerEvent, d?: Date) => {
                   setShowDate(Platform.OS === 'ios');
-                  if (d) setEffectiveFrom(d.toISOString().split('T')[0]);
+                  if (d) setEffectiveFrom(localDay(d));
                 }}
               />
             )}

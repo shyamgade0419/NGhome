@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/Button';
 import { colors, spacing, typography, radius } from '@/theme';
 import { inr } from '@/utils/format';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { localDay } from '@/utils/localDay';
 
 const STATUS_OPTIONS: EventStatus[] = ['PLANNED', 'COMPLETED', 'CANCELLED'];
 
@@ -67,7 +68,7 @@ function EventFormModal({
   const [form, setForm] = useState({
     title: event?.title ?? '',
     description: event?.description ?? '',
-    eventDate: (event?.eventDate ?? new Date().toISOString()).split('T')[0],
+    eventDate: event?.eventDate.split('T')[0] ?? localDay(),
     fundId: event?.fundId ?? null as string | null,
     estimatedCost: event?.estimatedCost ?? '',
     actualCost: event?.actualCost ?? '',
@@ -128,7 +129,7 @@ function EventFormModal({
                 display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                 onChange={(_: DateTimePickerEvent, d?: Date) => {
                   setShowDate(Platform.OS === 'ios');
-                  if (d) setForm((f) => ({ ...f, eventDate: d.toISOString().split('T')[0] }));
+                  if (d) setForm((f) => ({ ...f, eventDate: localDay(d) }));
                 }}
               />
             )}

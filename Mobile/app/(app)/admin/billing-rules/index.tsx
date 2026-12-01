@@ -47,13 +47,14 @@ import { Button } from '@/components/ui/Button';
 import { colors, spacing, typography, radius } from '@/theme';
 import { inr } from '@/utils/format';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { localDay } from '@/utils/localDay';
 
 // ── Create sheet ─────────────────────────────────────────────────────────────
 
 function CreateRuleModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [showDate, setShowDate] = useState(false);
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDay();
   const [form, setForm] = useState<RuleForm>({
     kind: 'MAINTENANCE',
     name: 'Monthly maintenance',
@@ -200,7 +201,7 @@ function CreateRuleModal({ onClose }: { onClose: () => void }) {
                     display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                     onChange={(_: DateTimePickerEvent, d?: Date) => {
                       setShowDate(Platform.OS === 'ios');
-                      if (d) setForm((f) => ({ ...f, effectiveFrom: d.toISOString().split('T')[0] }));
+                      if (d) setForm((f) => ({ ...f, effectiveFrom: localDay(d) }));
                     }}
                   />
                 )}

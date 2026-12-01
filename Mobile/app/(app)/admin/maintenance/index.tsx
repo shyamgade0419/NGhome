@@ -30,6 +30,7 @@ import { colors, spacing, typography, radius } from '@/theme';
 import { BillingPeriod, billingPeriodName } from '@/types/billing.types';
 import { inr, inrCompact } from '@/utils/format';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { localDay } from '@/utils/localDay';
 
 /** Last calendar day of a month — handles 28/29/30/31 without a lookup table
  *  (day 0 of the *next* month is the last day of this one). */
@@ -50,10 +51,6 @@ function lastDayOfMonth(year: number, month1to12: number): Date {
  * it, shown read-only so nothing is hidden, and only the due date stays
  * editable since that's genuine society policy rather than arithmetic.
  */
-/** The picked calendar day as YYYY-MM-DD. toISOString() would give the day before in India. */
-const localDay = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 function CreatePeriodModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const now = new Date();

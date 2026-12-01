@@ -27,7 +27,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { colors, spacing, typography, radius } from '@/theme';
 import { inr, toNum } from '@/utils/format';
-import { OpeningRow, OpeningSaveResult, ParsedLine, filterOpeningRows, isoDay, parseMoney, parseOpeningCsv, saveMessage } from '@/utils/openingBalances';
+import { OpeningRow, OpeningSaveResult, ParsedLine, filterOpeningRows, parseMoney, parseOpeningCsv, saveMessage } from '@/utils/openingBalances';
+import { localDay } from '@/utils/localDay';
 
 // ── Edit one flat ─────────────────────────────────────────────────────────────
 
@@ -274,7 +275,7 @@ export default function OpeningBalancesScreen() {
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [reading, setReading] = useState(false);
 
-  const today = isoDay(new Date());
+  const today = localDay();
   const asOfDate = asOf || (data?.asOfDate ? data.asOfDate.slice(0, 10) : today);
   const rows = useMemo(() => filterOpeningRows(data?.rows ?? [], search, onlyWithBalance), [data, search, onlyWithBalance]);
 
@@ -348,7 +349,7 @@ export default function OpeningBalancesScreen() {
           maximumDate={new Date()}
           onChange={(_: DateTimePickerEvent, date?: Date) => {
             setShowPicker(Platform.OS === 'ios');
-            if (date) setAsOf(isoDay(date));
+            if (date) setAsOf(localDay(date));
           }}
         />
       ) : null}

@@ -1,4 +1,4 @@
-import { OpeningRow, OpeningSaveResult, filterOpeningRows, isoDay, parseCsv, parseMoney, parseOpeningCsv, saveMessage } from '@/utils/openingBalances';
+import { OpeningRow, OpeningSaveResult, filterOpeningRows, parseCsv, parseMoney, parseOpeningCsv, saveMessage } from '@/utils/openingBalances';
 
 const row = (over: Partial<OpeningRow> = {}): OpeningRow => ({
   flatId: 'f1', flatCode: 'A-101', residentName: 'Arjun Mehta', amount: null, paidAmount: '0', pendingAmount: '0', note: null, locked: null, ...over,
@@ -60,15 +60,6 @@ describe('what a save says', () => {
       }),
     );
     expect(msg).toContain('A-101: A payment has been recorded');
-  });
-});
-
-describe('the as-of date', () => {
-  it("is the device's own day, not UTC", () => {
-    // 23:30 on 31 March in India is already 1 April in UTC+5:30's next-day UTC conversion only the other way round;
-    // what matters is that the local date is used as it stands.
-    expect(isoDay(new Date(2026, 2, 31, 23, 30))).toBe('2026-03-31');
-    expect(isoDay(new Date(2026, 0, 5, 0, 10))).toBe('2026-01-05');
   });
 });
 
