@@ -882,8 +882,7 @@ export class BillingService {
     const statements = bills.map((bill) => {
       const member = pickBillContact(bill.flat.memberships)?.user ?? null;
       const unregistered = member ? undefined : saved.get(bill.flatId);
-      // A saved number was given to the admin, not to the neighbours: a resident sees the name only.
-      const resident = member ?? (unregistered ? { ...unregistered, phone: viewerRole === 'RESIDENT' ? null : unregistered.phone } : null);
+      const resident = member ?? unregistered ?? null;
       const water = waterByFlat.get(bill.flatId) ?? null;
       const arrears = arrearsMap.get(bill.flatId) ?? 0;
 
@@ -903,7 +902,8 @@ export class BillingService {
         isPublished: bill.isPublished,
         notes: bill.notes ?? null,
         residentName: resident ? contactName(resident) : '—',
-        residentPhone: resident?.phone ?? null,
+        // Every member can read this statement; neighbours get each other's names, not their numbers.
+        residentPhone: viewerRole === 'RESIDENT' ? null : (resident?.phone ?? null),
         generalMaintenance,
         waterReading: water
           ? {
