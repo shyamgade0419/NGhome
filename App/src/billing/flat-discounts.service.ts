@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateFlatDiscountDto, UpdateFlatDiscountDto } from './dto/flat-discount.dto';
 import { discountStatus } from './flat-discounts';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 /**
  * Standing discounts for a flat. They change what bills are generated from now on; a bill already generated
@@ -21,7 +22,7 @@ export class FlatDiscountsService {
           select: {
             flatCode: true,
             memberships: {
-              where: { status: 'ACTIVE', role: 'RESIDENT' },
+              where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
               take: 1,
               select: { user: { select: { firstName: true, lastName: true } } },
             },

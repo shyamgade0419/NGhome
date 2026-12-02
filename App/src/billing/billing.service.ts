@@ -24,6 +24,7 @@ import { pickBillContact, describeContact } from './billing-contact';
 import {
   DEFAULT_FINAL_REMINDER_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, MONTH_NAMES, REMINDER_PLACEHOLDERS, readFinalReminderTemplate, readReminderTemplate, renderReminder,
 } from './reminder-template';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 @Injectable()
 export class BillingService {
@@ -133,7 +134,7 @@ export class BillingService {
           area: flat.area,
           category: flat.category,
           parkingSlots: flat.parkingSlots,
-          residentCount: flat.memberships.filter((m) => m.role === 'RESIDENT').length,
+          residentCount: flat.memberships.filter((m) => m.role !== 'SECURITY_GUARD').length,
           buildingId: flat.buildingId,
         };
 
@@ -580,7 +581,7 @@ export class BillingService {
               // Every active resident, so the person a reminder goes to can be chosen: the tenant when
               // there is one, otherwise the owner (see pickBillContact).
               memberships: {
-                where: { status: 'ACTIVE', role: 'RESIDENT' },
+                where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
                 select: {
                   residencyType: true,
                   isPrimary: true,
@@ -637,7 +638,7 @@ export class BillingService {
           flat: {
             select: {
               memberships: {
-                where: { status: 'ACTIVE', role: 'RESIDENT' },
+                where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
                 select: {
                   userId: true,
                   residencyType: true,
@@ -815,7 +816,7 @@ export class BillingService {
         flat: {
           include: {
             memberships: {
-              where: { status: 'ACTIVE', role: 'RESIDENT' },
+              where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
               include: {
                 user: { select: { firstName: true, lastName: true, phone: true } },
               },

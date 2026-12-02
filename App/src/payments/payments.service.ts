@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { SubmitPaymentDto } from './dto/submit-payment.dto';
 import { DocumentAccessLevel, Prisma, PaymentStatus } from '@prisma/client';
 import { getPaginationParams, buildPaginationMeta } from '../common/utils/pagination';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 @Injectable()
 export class PaymentsService {
@@ -648,7 +649,7 @@ export class PaymentsService {
     }
 
     const residents = await this.prisma.societyMembership.findMany({
-      where: { societyId, flatId: bill.flatId, status: 'ACTIVE', role: 'RESIDENT' },
+      where: { societyId, flatId: bill.flatId, status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
       select: {
         userId: true, residencyType: true, isPrimary: true, joinedAt: true,
         user: { select: { firstName: true, lastName: true, phone: true } },

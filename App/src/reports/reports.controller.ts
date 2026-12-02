@@ -7,6 +7,7 @@ import { TenantGuard } from '../common/guards/tenant.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { SocietyId } from '../common/decorators/society-id.decorator';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 @ApiTags('Reports')
 @ApiBearerAuth()
@@ -26,7 +27,7 @@ export class ReportsController {
           select: {
             flatCode: true,
             memberships: {
-              where: { status: 'ACTIVE', role: 'RESIDENT' },
+              where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
               take: 1,
               select: { user: { select: { firstName: true, lastName: true } } },
             },

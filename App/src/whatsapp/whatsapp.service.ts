@@ -17,6 +17,7 @@ import { WhatsappCloudService, WhatsappProvider } from './whatsapp-cloud.service
 import {
   chatIdFor, inSendWindow, istDayStart, istParts, normalizePhone, readWhatsappSettings,
 } from './whatsapp-settings';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 export type WhatsappKind = 'BILL_PUBLISHED' | 'REMINDER' | 'FINE_IMPOSED' | 'PAYMENT_RECEIVED' | 'MEETING' | 'EVENT' | 'TEST';
 
@@ -167,7 +168,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
    */
   private async contactsOf(societyId: string, flatIds: string[]): Promise<Map<string, Recipient>> {
     const rows = await this.prisma.societyMembership.findMany({
-      where: { societyId, flatId: { in: flatIds }, status: 'ACTIVE', role: 'RESIDENT' },
+      where: { societyId, flatId: { in: flatIds }, status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
       select: {
         flatId: true, userId: true, residencyType: true, isPrimary: true, joinedAt: true,
         user: { select: { firstName: true, lastName: true, phone: true } },
@@ -318,7 +319,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     if (settings.provider === 'CLOUD' && !(await this.optionalTemplateApproved(societyId, n.type))) return 0;
 
     const flats = await this.prisma.societyMembership.findMany({
-      where: { societyId, status: 'ACTIVE', role: 'RESIDENT', flatId: { not: null } },
+      where: { societyId, status: 'ACTIVE', role: FLAT_MEMBER_ROLE, flatId: { not: null } },
       select: { flatId: true },
       distinct: ['flatId'],
     });

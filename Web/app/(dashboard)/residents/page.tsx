@@ -42,6 +42,11 @@ const ROLE_COLOR: Record<string, string> = {
   RESIDENT:            'bg-green-50 text-green-700',
 };
 
+/** Whether Owner / Tenant means anything for this person: a resident, or anyone else who has a flat. */
+function hasFlat(r: { role: string; flatId: string | null }) {
+  return r.role === 'RESIDENT' || (!!r.flatId && r.role !== 'SECURITY_GUARD');
+}
+
 function roleLabel(role: string) {
   return role.replace('SOCIETY_', '').replace(/_/g, ' ');
 }
@@ -354,9 +359,10 @@ export default function ResidentsPage() {
     };
   });
 
-  const missingPhone = residents.filter((r) => !r.phone && r.role === 'RESIDENT').length;
-  const tenants = residents.filter((r) => r.role === 'RESIDENT' && r.residencyType === 'TENANT').length;
-  const owners = residents.filter((r) => r.role === 'RESIDENT' && r.residencyType === 'OWNER').length;
+  // Anyone with a flat is billed and messaged for it, whatever their role (an admin may own one).
+  const missingPhone = residents.filter((r) => !r.phone && hasFlat(r)).length;
+  const tenants = residents.filter((r) => hasFlat(r) && r.residencyType === 'TENANT').length;
+  const owners = residents.filter((r) => hasFlat(r) && r.residencyType === 'OWNER').length;
 
   return (
     <>
@@ -445,7 +451,7 @@ export default function ResidentsPage() {
 
                     {/* Owner or tenant — a tenant does not see the corpus or bank balances */}
                     <Td>
-                      {r.role === 'RESIDENT' ? (
+                      {hasFlat(r) ? (
                         <select
                           value={r.residencyType}
                           disabled={!isAdmin || residencyMutation.isPending}

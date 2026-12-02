@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RefundAdvanceDto } from './dto/refund-advance.dto';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 /**
  * Advance credit held by flats, and paying it back.
@@ -29,7 +30,7 @@ export class AdvanceCreditsService {
         flatCode: true,
         creditBalance: true,
         memberships: {
-          where: { status: 'ACTIVE', role: 'RESIDENT' },
+          where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
           take: 1,
           select: { user: { select: { firstName: true, lastName: true } } },
         },
@@ -110,7 +111,7 @@ export class AdvanceCreditsService {
 
     // Told afterwards and best-effort: a failed notification must not undo a refund that was made.
     const residents = await this.prisma.societyMembership.findMany({
-      where: { societyId, flatId: done.flatId, status: 'ACTIVE', role: 'RESIDENT' },
+      where: { societyId, flatId: done.flatId, status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
       select: { userId: true },
     });
     if (residents.length > 0) {

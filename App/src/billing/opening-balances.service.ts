@@ -13,6 +13,7 @@ import {
   planOpeningBalances,
   summarizePlan,
 } from './opening-balances';
+import { FLAT_MEMBER_ROLE } from '../common/flat-member';
 
 const PAID_AGAINST = 'A payment has been recorded against it, so it can no longer be changed.';
 const SUBMITTED_AGAINST = 'A payment has been submitted against it, so it can no longer be changed.';
@@ -41,7 +42,7 @@ export class OpeningBalancesService {
           id: true,
           flatCode: true,
           memberships: {
-            where: { status: 'ACTIVE', role: 'RESIDENT' },
+            where: { status: 'ACTIVE', role: FLAT_MEMBER_ROLE },
             take: 1,
             select: { user: { select: { firstName: true, lastName: true } } },
           },

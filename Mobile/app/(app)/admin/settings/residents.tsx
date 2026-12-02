@@ -381,7 +381,7 @@ export default function ManageResidentsScreen() {
                   {r.buildingName ? <Text style={styles.flatTagText}>· {r.buildingName}</Text> : null}
                 </View>
                 <StatusBadge label={roleLabel(r.role)} variant={roleVariant(r.role)} />
-                {r.role === 'RESIDENT' ? (
+                {r.role === 'RESIDENT' || (r.flatId && r.role !== 'SECURITY_GUARD') ? (
                   <TouchableOpacity
                     disabled={!canManage || residencyMutation.isPending}
                     onPress={() => confirmResidency(r)}
