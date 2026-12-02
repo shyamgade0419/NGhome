@@ -48,6 +48,7 @@ async function build(f: Fixture = {}) {
       }),
       update: jest.fn(async ({ where, data }) => ({ id: where.id, ...data })),
     },
+    flatContact: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {

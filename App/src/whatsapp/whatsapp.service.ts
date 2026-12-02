@@ -18,6 +18,7 @@ import {
   chatIdFor, inSendWindow, istDayStart, istParts, normalizePhone, readWhatsappSettings,
 } from './whatsapp-settings';
 import { FLAT_MEMBER_ROLE } from '../common/flat-member';
+import { contactName, savedContacts } from '../flats/flat-contacts';
 
 export type WhatsappKind = 'BILL_PUBLISHED' | 'REMINDER' | 'FINE_IMPOSED' | 'PAYMENT_RECEIVED' | 'MEETING' | 'EVENT' | 'TEST';
 
@@ -53,7 +54,8 @@ const dailyCap = () => Number(process.env.WHATSAPP_DAILY_CAP ?? 250);
 const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
 interface Recipient {
-  userId: string;
+  /** Null for someone who has not registered: a contact the admin saved for the flat. */
+  userId: string | null;
   name: string;
   phone: string;
 }
@@ -164,7 +166,8 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * The person a flat's messages go to: the tenant, else the owner — among those who have a usable phone number,
-   * so a tenant with no number does not leave the flat unreached while its owner has one.
+   * so a tenant with no number does not leave the flat unreached while its owner has one. A flat nobody has registered
+   * on is reached through the contact the admin saved for it.
    */
   private async contactsOf(societyId: string, flatIds: string[]): Promise<Map<string, Recipient>> {
     const rows = await this.prisma.societyMembership.findMany({
@@ -180,6 +183,10 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     for (const [flatId, candidates] of byFlat) {
       const c = pickBillContact(candidates);
       if (c) out.set(flatId, { userId: c.userId, name: `${c.user.firstName} ${c.user.lastName}`.trim(), phone: normalizePhone(c.user.phone) as string });
+    }
+    for (const [flatId, c] of await savedContacts(this.prisma, societyId, flatIds)) {
+      const phone = normalizePhone(c.phone);
+      if (phone) out.set(flatId, { userId: null, name: contactName(c), phone });
     }
     return out;
   }
@@ -280,11 +287,12 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       include: { user: { select: { firstName: true, lastName: true, phone: true } }, flat: { select: { flatCode: true } } },
     });
     if (!payment) return false;
-    // The person who paid; failing that, whoever the flat's bills go to.
-    let to: Recipient | undefined;
+    // The person who paid; failing that, whoever the flat's bills go to. For a flat nobody has registered on, the payment
+    // is on record under the admin who entered it, so the thanks goes to the flat's saved contact instead.
+    const flatContact = (await this.contactsOf(societyId, [payment.flatId])).get(payment.flatId);
+    let to: Recipient | undefined = flatContact;
     const ownPhone = normalizePhone(payment.user.phone);
-    if (ownPhone) to = { userId: payment.userId, name: `${payment.user.firstName} ${payment.user.lastName}`.trim(), phone: ownPhone };
-    else to = (await this.contactsOf(societyId, [payment.flatId])).get(payment.flatId);
+    if (ownPhone && flatContact?.userId !== null) to = { userId: payment.userId, name: `${payment.user.firstName} ${payment.user.lastName}`.trim(), phone: ownPhone };
     if (!to) return false;
     const balance = await outstandingForFlat(this.prisma, societyId, payment.flatId);
     const society = await this.societyName(societyId);
@@ -323,7 +331,8 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       select: { flatId: true },
       distinct: ['flatId'],
     });
-    const contacts = await this.contactsOf(societyId, flats.map((f) => f.flatId as string));
+    const saved = await savedContacts(this.prisma, societyId);
+    const contacts = await this.contactsOf(societyId, [...flats.map((f) => f.flatId as string), ...saved.keys()]);
     const society = await this.societyName(societyId);
     const when = whenText(n.when);
     const lead = noticeLead(n.type, n.stage);

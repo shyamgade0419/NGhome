@@ -1,7 +1,7 @@
 'use client';
 
 import { LookSwitch } from '@/components/LookSwitch';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Building2, Eye, EyeOff, Home } from 'lucide-react';
@@ -40,11 +40,39 @@ export default function JoinPage() {
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const lookupCode = async () => {
-    if (!code.trim()) { toast.error('Enter your invite code'); return; }
+  // A personal link (/join?invite=…) fills in the society, flat, name and phone. Everything stays editable.
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get('invite');
+    if (!token) return;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/societies/invite?token=${encodeURIComponent(token)}`);
+        const body = await res.json();
+        if (!res.ok) throw new Error(body?.message ?? 'This link is no longer valid');
+        const invite = body?.data ?? body;
+        if (!(await lookupCode(invite.joinCode))) return;
+        setCode(invite.joinCode);
+        setFlatId(invite.flatId);
+        setResidencyType(invite.residencyType);
+        setFirstName(invite.firstName);
+        setLastName(invite.lastName);
+        setPhone(invite.phone);
+      } catch (err: any) {
+        toast.error(err.message ?? 'This link is no longer valid', { duration: 6000 });
+      } finally {
+        setLoading(false);
+      }
+    })();
+    // Once, when the page opens.
+  }, []);
+
+  const lookupCode = async (inviteCode?: string): Promise<boolean> => {
+    const wanted = (inviteCode ?? code).trim().toUpperCase();
+    if (!wanted) { toast.error('Enter your invite code'); return false; }
     setLoading(true);
     try {
-      const res = await fetch(`/api/societies/by-code?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+      const res = await fetch(`/api/societies/by-code?code=${encodeURIComponent(wanted)}`);
       const body = await res.json();
       if (!res.ok) throw new Error(Array.isArray(body?.message) ? body.message.join(', ') : (body?.message ?? 'Invalid invite code'));
       // The API wraps every reply as { success, data }. Reading the wrapper itself as the society left
@@ -55,8 +83,10 @@ export default function JoinPage() {
       setFlatId('');
       setFlatSearch('');
       setStep('details');
+      return true;
     } catch (err: any) {
       toast.error(err.message ?? 'Could not find society');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -184,10 +214,10 @@ export default function JoinPage() {
                   placeholder="e.g. CQV6-P9ZD"
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => e.key === 'Enter' && lookupCode()}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void lookupCode(); }}
                   className="uppercase font-mono tracking-widest"
                 />
-                <Button onClick={lookupCode} loading={loading} className="w-full" size="lg">
+                <Button onClick={() => void lookupCode()} loading={loading} className="w-full" size="lg">
                   Continue
                 </Button>
               </div>

@@ -167,8 +167,8 @@ export class BillingController {
 
   @Get('periods/:periodId/statement')
   @ApiOperation({ summary: 'Comprehensive monthly maintenance statement — accessible to all society members (residents see all flats for transparency)' })
-  getPeriodStatement(@SocietyId() societyId: string, @Param('periodId') periodId: string) {
-    return this.billingService.getPeriodStatement(societyId, periodId);
+  getPeriodStatement(@SocietyId() societyId: string, @Param('periodId') periodId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.billingService.getPeriodStatement(societyId, periodId, user.currentRole);
   }
 
   @Get('periods/:periodId/bills')

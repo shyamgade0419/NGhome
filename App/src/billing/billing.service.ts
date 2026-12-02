@@ -25,6 +25,13 @@ import {
   DEFAULT_FINAL_REMINDER_TEMPLATE, DEFAULT_REMINDER_TEMPLATE, MONTH_NAMES, REMINDER_PLACEHOLDERS, readFinalReminderTemplate, readReminderTemplate, renderReminder,
 } from './reminder-template';
 import { FLAT_MEMBER_ROLE } from '../common/flat-member';
+import { contactName, savedContacts } from '../flats/flat-contacts';
+
+/** A flat's saved contact in the shape the bill-contact helpers read. It has no account, so no userId. */
+function asCandidate(c: { firstName: string; lastName: string; phone: string; residencyType: 'OWNER' | 'TENANT'; createdAt: Date } | undefined) {
+  if (!c) return null;
+  return { userId: null, residencyType: c.residencyType, isPrimary: false, joinedAt: c.createdAt, user: { firstName: c.firstName, lastName: c.lastName, phone: c.phone } };
+}
 
 @Injectable()
 export class BillingService {
@@ -596,11 +603,12 @@ export class BillingService {
       }),
       this.prisma.maintenanceBill.count({ where: { societyId, billingPeriodId: periodId } }),
     ]);
+    const saved = await savedContacts(this.prisma, societyId, data.map((b) => b.flat.id));
     return {
       data: data.map(({ flat, ...bill }) => ({
         ...bill,
         flat: { id: flat.id, flatCode: flat.flatCode },
-        ...describeContact(pickBillContact(flat.memberships)),
+        ...describeContact(pickBillContact(flat.memberships) ?? asCandidate(saved.get(flat.id))),
       })),
       meta: buildPaginationMeta(total, page, limit),
     };
@@ -663,9 +671,10 @@ export class BillingService {
       : '';
     const money = (d: Prisma.Decimal) => Number(d).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
+    const saved = await savedContacts(this.prisma, societyId, bills.map((b) => b.flatId));
     return bills.map((bill) => {
       const contact = pickBillContact(bill.flat.memberships);
-      const info = describeContact(contact);
+      const info = describeContact(contact ?? asCandidate(saved.get(bill.flatId)));
       return {
         billId: bill.id,
         flatId: bill.flatId,
@@ -807,7 +816,7 @@ export class BillingService {
    * late fees, other charges, and arrears from prior unpaid bills —
    * giving admins and residents a single-view total payable breakdown.
    */
-  async getPeriodStatement(societyId: string, periodId: string) {
+  async getPeriodStatement(societyId: string, periodId: string, viewerRole?: string) {
     const period = await this.findPeriod(societyId, periodId);
 
     const bills = await this.prisma.maintenanceBill.findMany({
@@ -869,8 +878,12 @@ export class BillingService {
       arrearsMap.set(r.flatId, r._sum.pendingAmount?.toNumber() ?? 0);
     }
 
+    const saved = await savedContacts(this.prisma, societyId, flatIds);
     const statements = bills.map((bill) => {
-      const resident = pickBillContact(bill.flat.memberships)?.user ?? null;
+      const member = pickBillContact(bill.flat.memberships)?.user ?? null;
+      const unregistered = member ? undefined : saved.get(bill.flatId);
+      // A saved number was given to the admin, not to the neighbours: a resident sees the name only.
+      const resident = member ?? (unregistered ? { ...unregistered, phone: viewerRole === 'RESIDENT' ? null : unregistered.phone } : null);
       const water = waterByFlat.get(bill.flatId) ?? null;
       const arrears = arrearsMap.get(bill.flatId) ?? 0;
 
@@ -889,7 +902,7 @@ export class BillingService {
         isPaid: bill.isPaid,
         isPublished: bill.isPublished,
         notes: bill.notes ?? null,
-        residentName: resident ? `${resident.firstName} ${resident.lastName}` : '—',
+        residentName: resident ? contactName(resident) : '—',
         residentPhone: resident?.phone ?? null,
         generalMaintenance,
         waterReading: water

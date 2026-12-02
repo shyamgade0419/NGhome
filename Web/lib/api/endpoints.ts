@@ -430,6 +430,23 @@ export const societyApi = {
   rejectPending: (membershipId: string) => api.post(`/users/society/pending/${membershipId}/reject`),
 };
 
+/** A flat nobody has registered on, and the contact the admin saved for it. */
+export interface UnregisteredFlat {
+  flatId: string;
+  flatCode: string;
+  buildingName: string | null;
+  contact: { firstName: string; lastName: string; phone: string; residencyType: 'OWNER' | 'TENANT' } | null;
+  inviteUrl: string | null;
+  inviteMessage: string | null;
+}
+
+export const flatContactsApi = {
+  list: (): Promise<{ data: UnregisteredFlat[] }> => api.get('/flat-contacts'),
+  save: (flatId: string, data: { firstName: string; lastName?: string; phone: string; residencyType: 'OWNER' | 'TENANT' }) =>
+    api.put(`/flat-contacts/${flatId}`, data),
+  remove: (flatId: string) => api.delete(`/flat-contacts/${flatId}`),
+};
+
 // Water billing
 export const waterApi = {
   listConfigs: () => api.get('/water/configs'),

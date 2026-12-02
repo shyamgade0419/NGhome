@@ -16,6 +16,7 @@ import { PageSpinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { initials, cn, formatDate } from '@/lib/utils';
 import { DeleteMemberModal, type MemberToDelete } from '@/components/residents/DeleteMemberModal';
+import { UnregisteredFlats } from '@/components/residents/UnregisteredFlats';
 import toast from 'react-hot-toast';
 
 interface Resident {
@@ -544,6 +545,8 @@ export default function ResidentsPage() {
             </Table>
           </div>
         )}
+
+        {isAdmin && <UnregisteredFlats />}
 
         {/* Removed members — their accounts still exist until deleted here */}
         {removed.length > 0 && (

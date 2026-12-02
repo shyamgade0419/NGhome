@@ -973,6 +973,9 @@ export class AuthService {
             data: { societyId: society.id, userId: user.id, flatId: flat.id, ...membershipData },
           });
 
+      // Their own details take over from whatever the admin had typed in for the flat.
+      if (isFirstClaimant) await tx.flatContact.deleteMany({ where: { flatId: flat.id } });
+
       // Audit trail so admin can review new joins
       await tx.auditLog.create({
         data: {

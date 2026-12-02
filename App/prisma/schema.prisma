@@ -539,6 +539,7 @@ model Flat {
   parkingSlotsHeld     ParkingSlot[]
   creditEntries        FlatCreditEntry[]
   discounts            FlatDiscount[]
+  contact              FlatContact?
 
   @@unique([societyId, flatCode])
   @@index([societyId])
@@ -2177,4 +2178,23 @@ model SocietyWhatsappCloud {
   updatedAt      DateTime @updatedAt
 
   @@map("society_whatsapp_cloud")
+}
+
+// Who to message about a flat before anyone from it has registered, typed in by the admin. Used only while the flat has no
+// active member, and removed when the first one registers.
+model FlatContact {
+  id            String        @id @default(uuid())
+  societyId     String
+  flatId        String        @unique
+  firstName     String
+  lastName      String        @default("")
+  phone         String
+  residencyType ResidencyType @default(OWNER)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  flat Flat @relation(fields: [flatId], references: [id], onDelete: Cascade)
+
+  @@index([societyId])
+  @@map("flat_contacts")
 }

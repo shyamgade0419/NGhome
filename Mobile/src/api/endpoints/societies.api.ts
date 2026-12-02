@@ -29,6 +29,15 @@ export interface ExpenseReport {
   byCategory?: Array<{ category: string; total: number }>;
 }
 
+export interface UnregisteredFlat {
+  flatId: string;
+  flatCode: string;
+  buildingName: string | null;
+  contact: { firstName: string; lastName: string; phone: string; residencyType: 'OWNER' | 'TENANT' } | null;
+  inviteUrl: string | null;
+  inviteMessage: string | null;
+}
+
 export const societiesApi = {
   getMySociety: async () => {
     const { data } = await apiClient.get<ApiResponse<Society>>('/societies/my');
@@ -330,6 +339,18 @@ export const societiesApi = {
   /** Mark a resident as owner or tenant (admin). Tenants do not see the corpus or bank balances. */
   setResidency: async (userId: string, residencyType: 'OWNER' | 'TENANT', flatId?: string | null) => {
     await apiClient.patch(`/users/society/${userId}/residency`, { residencyType, flatId: flatId ?? undefined });
+  },
+
+  /** Flats nobody has registered on, with the contact the admin saved for each (admin). */
+  getFlatContacts: async () => {
+    const { data } = await apiClient.get<ApiResponse<UnregisteredFlat[]>>('/flat-contacts');
+    return data.data ?? [];
+  },
+  saveFlatContact: async (flatId: string, body: { firstName: string; lastName?: string; phone: string; residencyType: 'OWNER' | 'TENANT' }) => {
+    await apiClient.put(`/flat-contacts/${flatId}`, body);
+  },
+  removeFlatContact: async (flatId: string) => {
+    await apiClient.delete(`/flat-contacts/${flatId}`);
   },
 
   approvePendingMembership: async (membershipId: string) => {

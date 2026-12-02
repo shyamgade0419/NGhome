@@ -24,6 +24,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { RESIDENCY_LABEL, ResidencyType, joiningAs, otherResidency, residencyChangePrompt } from '@/utils/residency';
 import { Button } from '@/components/ui/Button';
+import { UnregisteredFlats } from '@/components/residents/UnregisteredFlats';
 import { colors, spacing, typography, radius } from '@/theme';
 
 interface Resident {
@@ -422,7 +423,12 @@ export default function ManageResidentsScreen() {
             description={search ? 'Try a different search term.' : 'Residents appear here after joining via invite code.'}
           />
         }
-        ListFooterComponent={<View style={{ height: spacing['3xl'] }} />}
+        ListFooterComponent={
+          <View style={{ paddingBottom: spacing['3xl'] }}>
+            {/* Adding and sending are admin-only, so others are not shown the section. */}
+            {canManage && !search.trim() ? <UnregisteredFlats /> : null}
+          </View>
+        }
         contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : undefined}
       />
 
