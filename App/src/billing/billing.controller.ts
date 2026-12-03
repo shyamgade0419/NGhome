@@ -1,4 +1,5 @@
 import {
+  NotFoundException,
   Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
@@ -186,12 +187,14 @@ export class BillingController {
     return this.billingService.findBillsByPeriod(societyId, periodId, +page, +limit);
   }
 
+  // Open to every member, but only the admin and accountant may read any flat's bill: everyone else gets their own
+  // flat's published bill. Installed phone apps up to 1.3.27 open a resident's bill through this address.
   @Get('bills/:billId')
-  @UseGuards(RolesGuard)
-  @Roles(SystemRole.SOCIETY_ADMIN, SystemRole.SOCIETY_ACCOUNTANT)
-  @ApiOperation({ summary: 'Get a specific bill (admin)' })
-  findBill(@SocietyId() societyId: string, @Param('billId') billId: string) {
-    return this.billingService.findBillById(societyId, billId);
+  @ApiOperation({ summary: 'Get a specific bill (admin and accountant: any; others: their own flat\'s)' })
+  findBill(@SocietyId() societyId: string, @CurrentUser() user: AuthenticatedUser, @Param('billId') billId: string) {
+    const anyFlat =
+      user.isPlatformAdmin || user.currentRole === SystemRole.SOCIETY_ADMIN || user.currentRole === SystemRole.SOCIETY_ACCOUNTANT;
+    return anyFlat ? this.billingService.findBillById(societyId, billId) : this.findOwnBill(societyId, user, billId);
   }
 
   /** Run the late-fine pass now, instead of waiting for the hourly one. */
@@ -282,6 +285,12 @@ export class BillingController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('billId') billId: string,
   ) {
+    return this.findOwnBill(societyId, user, billId);
+  }
+
+  // Without a flat there is no "own bill". Passing no flat on would read ANY bill of the society.
+  private findOwnBill(societyId: string, user: AuthenticatedUser, billId: string) {
+    if (!user.flatId) throw new NotFoundException('Bill not found');
     return this.billingService.findBillById(societyId, billId, user.flatId);
   }
 }

@@ -49,7 +49,8 @@ export default function ResidentBillDetailScreen() {
 
   const { data: bill, isLoading } = useQuery({
     queryKey: ['my-bill-detail', id],
-    queryFn: () => billingApi.getBill(id),
+    // The flat's own bill. billingApi.getBill is the admin's address.
+    queryFn: () => billingApi.getMyBill(id),
     enabled: !!id,
   });
 
@@ -177,7 +178,7 @@ export default function ResidentBillDetailScreen() {
             {(bill as any).lineItems.map((item: any) => (
               <InfoRow
                 key={item.id}
-                label={item.description ?? item.name ?? item.type ?? 'Item'}
+                label={item.componentName ?? item.description ?? item.name ?? item.type ?? 'Item'}
                 value={inr(item.amount)}
               />
             ))}
