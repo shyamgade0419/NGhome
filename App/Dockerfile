@@ -9,6 +9,10 @@ WORKDIR /app
 # CLI and TypeScript compiler. This ENV is scoped to this stage only.
 ENV NODE_ENV=development
 
+# Without openssl, Prisma cannot tell which engine Alpine needs and downloads
+# an extra openssl-1.1.x one that nothing uses.
+RUN apk add --no-cache openssl
+
 # Install dependencies first (layer cache)
 COPY package*.json ./
 COPY prisma ./prisma/
@@ -19,7 +23,9 @@ RUN npm ci --ignore-scripts
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
 
-RUN npx prisma generate
+# `prisma generate` downloads its engines from binaries.prisma.sh. A dropped
+# connection there (ECONNRESET) must not fail the whole deployment, so retry.
+RUN npx prisma generate || (sleep 10 && npx prisma generate) || (sleep 30 && npx prisma generate)
 RUN npm run build
 
 # ─── Stage 2: Production ──────────────────────────────────────────────────────
@@ -43,7 +49,7 @@ COPY prisma ./prisma/
 
 RUN apk add --no-cache python3 make g++ openssl curl && \
     npm ci --only=production && \
-    npx prisma generate && \
+    (npx prisma generate || (sleep 10 && npx prisma generate) || (sleep 30 && npx prisma generate)) && \
     npm cache clean --force && \
     apk del python3 make g++
 # ↑ openssl and curl are intentionally kept after the del:
