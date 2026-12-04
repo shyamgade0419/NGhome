@@ -5,6 +5,11 @@ const PUBLIC_PATHS = ['/login', '/platform-signin','/register', '/join', '/selec
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // A receipt link from a WhatsApp message: open to anyone holding it, signed in or not.
+  if (pathname.startsWith('/r/')) {
+    return NextResponse.next();
+  }
+
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     const session = request.cookies.get('ng_session');
     if (session) {

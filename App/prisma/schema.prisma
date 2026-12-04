@@ -990,6 +990,8 @@ model PaymentSubmission {
   approvedAt        DateTime?
   rejectedAt        DateTime?
   transactionId     String?
+  // The short code in the receipt link, made when the receipt is first sent.
+  receiptCode       String?       @unique
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 

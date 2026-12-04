@@ -17,8 +17,9 @@ export class ReceiptsController {
   constructor(private readonly receipts: ReceiptsService) {}
 
   @Public()
-  // A wrong guess costs the guesser a request; a few a second is plenty for a person opening their own link.
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  // A wrong guess costs the guesser a request. Short links arrive through the web app, so many residents can share one
+  // address here; the limit leaves room for them.
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get(':token')
   async show(@Param('token') token: string, @Res() res: Response): Promise<void> {
     const receipt = await this.receipts.forToken(token);

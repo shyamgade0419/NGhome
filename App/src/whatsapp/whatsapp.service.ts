@@ -11,7 +11,7 @@ import {
   GatewayConfig, GatewayCreds, GatewayError, sendText, sessionStatus, startSession,
 } from './openwa.client';
 import { CLOUD_LANGUAGE, TEST_TEMPLATE, orderedParams, renderTemplate, templateOf } from './whatsapp-cloud-templates';
-import { receiptUrl } from '../receipts/receipt-link';
+import { receiptLinkFor } from '../receipts/receipt-link';
 import { sendTemplate } from './whatsapp-cloud.client';
 import { WhatsappCloudService, WhatsappProvider } from './whatsapp-cloud.service';
 import {
@@ -297,8 +297,8 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     const balance = await outstandingForFlat(this.prisma, societyId, payment.flatId);
     const society = await this.societyName(societyId);
     const paidOn = dueLabel(payment.paymentDate);
-    // A link that opens this payment's receipt, with no login. Null only if the server has nothing to sign it with.
-    const receipt = receiptUrl(payment.id);
+    // A link that opens this payment's receipt, with no login. Null only if the server has nothing to make one with.
+    const receipt = await receiptLinkFor(this.prisma, payment);
     const text = paidMessage({ name: to.name, flat: payment.flat.flatCode, amount: payment.amount.toString(), paidOn, balance: balance.toString(), society, receiptUrl: receipt ?? undefined });
     const values = { name: to.name, amount: amountOf(payment.amount), flat: payment.flat.flatCode, paidOn, balance: amountOf(balance), society };
     let message = this.compose(settings.provider, 'PAYMENT_RECEIVED', values, text);

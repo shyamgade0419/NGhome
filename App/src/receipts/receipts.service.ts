@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { outstandingForFlat } from '../payments/settlement';
 import { MONTH_NAMES } from '../billing/reminder-template';
-import { receiptNumber, readReceiptToken, receiptSecret } from './receipt-link';
+import { isReceiptCode, receiptNumber, readReceiptToken, receiptSecret } from './receipt-link';
 import type { ReceiptData } from './receipt-page';
 
 /**
@@ -13,15 +13,20 @@ import type { ReceiptData } from './receipt-page';
 export class ReceiptsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The receipt for a link's token, or null for anything that is not a valid link to an approved payment. */
+  /** The receipt for a link's short code or long token, or null for anything that is not a link to an approved payment. */
   async forToken(token: unknown): Promise<ReceiptData | null> {
-    const secret = receiptSecret();
-    if (!secret) return null;
-    const paymentId = readReceiptToken(token, secret);
-    if (!paymentId) return null;
+    let which: { receiptCode: string } | { id: string };
+    if (isReceiptCode(token)) {
+      which = { receiptCode: token };
+    } else {
+      const secret = receiptSecret();
+      const paymentId = secret ? readReceiptToken(token, secret) : null;
+      if (!paymentId) return null;
+      which = { id: paymentId };
+    }
 
     const payment = await this.prisma.paymentSubmission.findFirst({
-      where: { id: paymentId, status: 'APPROVED' },
+      where: { ...which, status: 'APPROVED' },
       include: {
         user: { select: { firstName: true, lastName: true } },
         flat: { select: { flatCode: true } },
