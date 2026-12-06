@@ -15,6 +15,7 @@ function service() {
     billingPeriod: { findFirst: jest.fn().mockResolvedValue({ id: 'p1', periodYear: 2026, periodMonth: 11, dueDate: null, totalBilled: money(1000), totalCollected: money(0), totalPending: money(1000) }) },
     maintenanceBill: { findMany: jest.fn().mockResolvedValue([bill]), groupBy: jest.fn().mockResolvedValue([]) },
     waterMeterReading: { findMany: jest.fn().mockResolvedValue([]) },
+    waterCostSummary: { findFirst: jest.fn().mockResolvedValue(null) },
     flatCreditEntry: { groupBy: jest.fn().mockResolvedValue([]) },
     flatContact: { findMany: jest.fn().mockResolvedValue([]) },
   };

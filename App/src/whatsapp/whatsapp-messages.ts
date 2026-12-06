@@ -3,15 +3,18 @@
  * billing/reminder-template.ts); these three are fixed. WhatsApp reads `*bold*` and `_italic_` itself.
  */
 
+import { breakdownLines, type BillBreakdown } from '../billing/bill-breakdown';
+
 const rupees = (n: number | string): string => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-export function publishedMessage(v: { name: string; flat: string; month: string; pending: number | string; dueDate: string; society: string }): string {
+export function publishedMessage(v: { name: string; flat: string; month: string; pending: number | string; dueDate: string; society: string; breakdown?: BillBreakdown }): string {
   return [
     `Dear ${v.name},`,
     '',
     `Your *${v.month}* maintenance bill for Flat *${v.flat}* is ready.`,
     '',
-    `Amount: *${rupees(v.pending)}*`,
+    ...(v.breakdown ? [...breakdownLines(v.breakdown), ''] : []),
+    `Amount due: *${rupees(v.pending)}*`,
     `Due date: *${v.dueDate}*`,
     '',
     'Please pay and upload the payment in the NG Home app.',

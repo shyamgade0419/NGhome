@@ -1,3 +1,4 @@
+import { waterCostSummaryOf } from '../water/water-cost-summary';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
   Injectable,
@@ -845,6 +846,8 @@ export class BillingService {
       waterByFlat.set(r.flatId, r);
     }
 
+    const waterCostSummary = await waterCostSummaryOf(this.prisma, societyId, periodId);
+
     // Advance credit: what was paid ahead and used against each bill, and what each flat still holds.
     const advanceRows = await this.prisma.flatCreditEntry.groupBy({
       by: ['billId'],
@@ -941,6 +944,8 @@ export class BillingService {
         totalCollected: period.totalCollected.toNumber(),
         totalPending: period.totalPending.toNumber(),
       },
+      // What the month's water cost was made of (municipal, tanker, pump electricity); null if not saved.
+      waterCostSummary,
       statements,
     };
   }

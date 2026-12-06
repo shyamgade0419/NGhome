@@ -168,6 +168,22 @@ export default function MaintenanceStatementPage() {
               </div>
             )}
 
+            {/* What the month's water cost was made of — saved when the readings were entered */}
+            {statementRaw?.waterCostSummary && (
+              <Card padding="lg">
+                <p className="text-xs uppercase tracking-wide text-slate-500">Water cost this month</p>
+                <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+                  <div className="flex justify-between"><dt className="text-slate-600">Municipal water bill</dt><dd className="tabular-nums">{formatCurrency(statementRaw.waterCostSummary.municipalWaterBill)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-600">Tanker water</dt><dd className="tabular-nums">{formatCurrency(statementRaw.waterCostSummary.tankerCost)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-600">Power bill for pumps ({statementRaw.waterCostSummary.electricityWaterPercent}% of {formatCurrency(statementRaw.waterCostSummary.commonElectricityBill)})</dt><dd className="tabular-nums">{formatCurrency(statementRaw.waterCostSummary.electricityWaterCost)}</dd></div>
+                  <div className="flex justify-between font-semibold"><dt>Total water cost</dt><dd className="tabular-nums">{formatCurrency(statementRaw.waterCostSummary.totalWaterCost)}</dd></div>
+                </dl>
+                <p className="mt-2 text-xs text-slate-500">
+                  Shared over {statementRaw.waterCostSummary.totalUnits} KL — {formatCurrency(statementRaw.waterCostSummary.ratePerUnit)} per KL.
+                </p>
+              </Card>
+            )}
+
             {/* Statement table */}
             {statementLoading && <PageSpinner />}
             {!statementLoading && statements.length > 0 && (

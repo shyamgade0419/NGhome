@@ -4,6 +4,8 @@
  * is escaped, so nothing typed into the app can change the page.
  */
 
+import type { BillBreakdown } from '../billing/bill-breakdown';
+
 export interface ReceiptData {
   receiptNumber: string;
   society: { name: string; address: string | null };
@@ -14,7 +16,7 @@ export interface ReceiptData {
   payer: string;
   flat: string;
   /** The bills this payment settled, oldest first. */
-  settled: Array<{ invoice: string; month: string; amount: number }>;
+  settled: Array<{ invoice: string; month: string; amount: number; breakdown?: BillBreakdown | null }>;
   /** What the flat still owes, as of now. */
   balance: number;
 }
@@ -30,11 +32,27 @@ export const METHOD_LABEL: Record<string, string> = {
 };
 export const methodLabel = (m: string): string => METHOD_LABEL[m] ?? m.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
+const reading = (n: number): string => String(Math.round(n * 1000) / 1000);
+
+/** What one settled bill was made of: maintenance, the water meter and charge, and the total. */
+export function renderBreakdown(month: string, b: BillBreakdown): string {
+  const row = (label: string, value: string, cls = ''): string => `<div class="row ${cls}"><span>${escapeHtml(label)}</span><span>${escapeHtml(value)}</span></div>`;
+  const rows = [row('General Maintenance', money(b.generalMaintenance))];
+  if (b.water) {
+    rows.push(row('Previous Reading', reading(b.water.previous)), row('Current Reading', reading(b.water.current)), row('Total Units Consumed', `${reading(b.water.units)} ${b.water.unit}`));
+  }
+  if (b.water || b.waterCharge !== 0) rows.push(row('Water Charge', money(b.waterCharge)));
+  for (const e of b.extras) rows.push(row(e.label, e.amount < 0 ? `-${money(-e.amount)}` : money(e.amount)));
+  rows.push(row('Total', money(b.total), 'total'));
+  return `<div class="bill"><h3>Bill for ${escapeHtml(month)}</h3>${rows.join('')}</div>`;
+}
+
 /** The page. `nonce` lets the one small script (the Print button) run under a strict content policy. */
 export function renderReceiptHtml(r: ReceiptData, nonce: string): string {
   const rows = r.settled
     .map((s) => `<tr><td>${escapeHtml(s.month)}</td><td>${escapeHtml(s.invoice)}</td><td class="num">${money(s.amount)}</td></tr>`)
     .join('');
+  const breakdowns = r.settled.map((s) => (s.breakdown ? renderBreakdown(s.month, s.breakdown) : '')).join('');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -60,6 +78,10 @@ export function renderReceiptHtml(r: ReceiptData, nonce: string): string {
   th { text-align:left; color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; border-bottom:1px solid var(--line); padding:6px 0; }
   td { padding:8px 0; border-bottom:1px solid var(--line); }
   .num { text-align:right; white-space:nowrap; }
+  .bill { margin-top:16px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; }
+  .bill h3 { margin:0 0 6px; font-size:13px; color:var(--muted); font-weight:600; }
+  .bill .row { display:flex; justify-content:space-between; gap:12px; padding:3px 0; font-size:14px; }
+  .bill .row.total { border-top:1px solid var(--line); margin-top:4px; padding-top:7px; font-weight:700; }
   .balance { display:flex; justify-content:space-between; margin-top:14px; padding:10px 12px; border-radius:10px; background:#F7F3EA; font-size:14px; }
   footer { padding:14px 22px 20px; color:var(--muted); font-size:12px; }
   button { margin-top:10px; padding:9px 16px; border:1px solid var(--navy); border-radius:10px; background:#fff; color:var(--navy); font:inherit; font-weight:600; cursor:pointer; }
@@ -84,6 +106,7 @@ export function renderReceiptHtml(r: ReceiptData, nonce: string): string {
       ${r.reference ? `<dt>Reference</dt><dd>${escapeHtml(r.reference)}</dd>` : ''}
     </dl>
     ${rows ? `<table><thead><tr><th>Month</th><th>Invoice</th><th class="num">Settled</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${breakdowns}
     <div class="balance"><span>${r.balance > 0 ? 'Balance still due' : 'Nothing is due'}</span><strong>${r.balance > 0 ? money(r.balance) : '✓'}</strong></div>
     <button id="print" type="button">Print or save as PDF</button>
   </section>

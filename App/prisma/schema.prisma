@@ -403,6 +403,7 @@ model Society {
   auditLogs            AuditLog[]
   notifications        Notification[]
   statements           MonthlyStatement[]
+  waterCostSummaries   WaterCostSummary[]
   waterConfigs         WaterBillingConfig[]
   transactions         Transaction[]
   maintenanceRequests  MaintenanceRequest[]
@@ -643,6 +644,7 @@ model BillingPeriod {
   society          Society           @relation(fields: [societyId], references: [id], onDelete: Cascade)
   maintenanceBills MaintenanceBill[]
   statement        MonthlyStatement?
+  waterCostSummary WaterCostSummary?
 
   @@unique([societyId, periodYear, periodMonth])
   @@index([societyId])
@@ -760,6 +762,30 @@ model WaterMeterReading {
   @@index([societyId])
   @@index([flatId])
   @@map("water_meter_readings")
+}
+
+// What the society paid for water in a period, as the admin entered it when the readings were saved. The
+// per-flat rate comes from it; keeping it lets anyone see where the month's water charge came from.
+model WaterCostSummary {
+  id                      String   @id @default(uuid())
+  societyId               String
+  billingPeriodId         String   @unique
+  municipalWaterBill      Decimal  @default(0) @db.Decimal(12, 2)
+  tankerCost              Decimal  @default(0) @db.Decimal(12, 2)
+  commonElectricityBill   Decimal  @default(0) @db.Decimal(12, 2)
+  electricityWaterPercent Decimal  @default(0) @db.Decimal(5, 2)
+  electricityWaterCost    Decimal  @default(0) @db.Decimal(12, 2)
+  totalWaterCost          Decimal  @default(0) @db.Decimal(12, 2)
+  totalUnits              Decimal  @default(0) @db.Decimal(12, 3)
+  ratePerUnit             Decimal  @default(0) @db.Decimal(10, 4)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  society       Society       @relation(fields: [societyId], references: [id], onDelete: Cascade)
+  billingPeriod BillingPeriod @relation(fields: [billingPeriodId], references: [id])
+
+  @@index([societyId])
+  @@map("water_cost_summaries")
 }
 
 // ─── ACCOUNTS & FUNDS ────────────────────────────────────────────────────────

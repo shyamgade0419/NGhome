@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { outstandingForFlat } from '../payments/settlement';
 import { MONTH_NAMES } from '../billing/reminder-template';
+import { breakdownsFor } from '../billing/bill-breakdown';
 import { isReceiptCode, receiptNumber, readReceiptToken, receiptSecret } from './receipt-link';
 import type { ReceiptData } from './receipt-page';
 
@@ -31,7 +32,7 @@ export class ReceiptsService {
         user: { select: { firstName: true, lastName: true } },
         flat: { select: { flatCode: true } },
         allocations: {
-          select: { amount: true, bill: { select: { invoiceNumber: true, billingPeriod: { select: { periodYear: true, periodMonth: true, kind: true } } } } },
+          select: { amount: true, bill: { select: { id: true, flatId: true, billingPeriodId: true, baseAmount: true, waterCharges: true, adjustments: true, lateFee: true, otherCharges: true, totalAmount: true, invoiceNumber: true, billingPeriod: { select: { periodYear: true, periodMonth: true, kind: true } } } } },
           orderBy: { createdAt: 'asc' },
         },
       },
@@ -43,6 +44,7 @@ export class ReceiptsService {
       select: { name: true, displayName: true, address: true, city: true, state: true },
     });
     const address = [society?.address, society?.city, society?.state].filter((p): p is string => !!p && p.trim().length > 0).join(', ');
+    const breakdowns = await breakdownsFor(this.prisma, payment.societyId, payment.allocations.map((a) => a.bill));
     const balance = await outstandingForFlat(this.prisma, payment.societyId, payment.flatId);
 
     return {
@@ -60,6 +62,7 @@ export class ReceiptsService {
           invoice: a.bill.invoiceNumber,
           month: p.kind === 'OPENING' ? 'Opening balance' : `${MONTH_NAMES[p.periodMonth] ?? ''} ${p.periodYear}`.trim(),
           amount: Number(a.amount),
+          breakdown: breakdowns.get(a.bill.id) ?? null,
         };
       }),
       balance: Number(balance),

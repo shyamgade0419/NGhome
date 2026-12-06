@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappSettingsStore } from './whatsapp-settings.store';
+import { breakdownsFor } from '../billing/bill-breakdown';
 import { pickBillContact } from '../billing/billing-contact';
 import { MONTH_NAMES, readFinalReminderTemplate, readReminderTemplate, renderReminder } from '../billing/reminder-template';
 import { outstandingForFlat } from '../payments/settlement';
@@ -229,8 +230,12 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     if (!period) return 0;
     const bills = await this.prisma.maintenanceBill.findMany({
       where: { societyId, billingPeriodId: periodId, isPublished: true, isPaid: false, pendingAmount: { gt: 0 } },
-      select: { id: true, flatId: true, flatCode: true, pendingAmount: true },
+      select: {
+        id: true, flatId: true, flatCode: true, pendingAmount: true, billingPeriodId: true,
+        baseAmount: true, waterCharges: true, adjustments: true, lateFee: true, otherCharges: true, totalAmount: true,
+      },
     });
+    const breakdowns = await breakdownsFor(this.prisma, societyId, bills);
     const contacts = await this.contactsOf(societyId, bills.map((b) => b.flatId));
     const society = await this.societyName(societyId);
     const month = `${MONTH_NAMES[period.periodMonth] ?? ''} ${period.periodYear}`.trim();
@@ -239,7 +244,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     for (const b of bills) {
       const to = contacts.get(b.flatId);
       if (!to) continue;
-      const text = publishedMessage({ name: to.name, flat: b.flatCode, month, pending: b.pendingAmount.toString(), dueDate, society });
+      const text = publishedMessage({ name: to.name, flat: b.flatCode, month, pending: b.pendingAmount.toString(), dueDate, society, breakdown: breakdowns.get(b.id) });
       const message = this.compose(settings.provider, 'BILL_PUBLISHED', { name: to.name, month, flat: b.flatCode, amount: amountOf(b.pendingAmount), dueDate, society }, text);
       if (await this.enqueue(societyId, 'BILL_PUBLISHED', `published:${b.id}`, to, message)) added += 1;
     }

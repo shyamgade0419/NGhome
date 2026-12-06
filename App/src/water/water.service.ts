@@ -5,6 +5,7 @@ import { CreateWaterConfigDto } from './dto/create-water-config.dto';
 import { RecordReadingDto } from './dto/record-reading.dto';
 import { AllocateWaterCostsDto } from './dto/allocate-water-costs.dto';
 import { readingOrderMessage, waterConsumption } from './water-rules';
+import { waterCostSummaryOf } from './water-cost-summary';
 import { describeUsageLimit, readUsageLimit, validateUsageLimit, waterCharge, type UsageLimit } from './water-usage-limit';
 export { CreateWaterConfigDto } from './dto/create-water-config.dto';
 export { RecordReadingDto } from './dto/record-reading.dto';
@@ -276,6 +277,23 @@ export class WaterService {
         });
       }
 
+      // What the month's water cost was made of, kept so it can be shown later. Saved again on a recalculation.
+      const costs = {
+        municipalWaterBill: new Prisma.Decimal(dto.municipalWaterBill),
+        tankerCost: new Prisma.Decimal(dto.tankerCost),
+        commonElectricityBill: new Prisma.Decimal(dto.commonElectricityBill),
+        electricityWaterPercent: new Prisma.Decimal(dto.electricityWaterPercent),
+        electricityWaterCost: new Prisma.Decimal(electricityWaterCost).toDecimalPlaces(2),
+        totalWaterCost: new Prisma.Decimal(totalWaterCost).toDecimalPlaces(2),
+        totalUnits: new Prisma.Decimal(totalUnits),
+        ratePerUnit: new Prisma.Decimal(ratePerUnit).toDecimalPlaces(4),
+      };
+      await tx.waterCostSummary.upsert({
+        where: { billingPeriodId: dto.billingPeriodId },
+        create: { societyId, billingPeriodId: dto.billingPeriodId, ...costs },
+        update: costs,
+      });
+
       // Delete existing readings for this period (to allow re-calculation)
       await tx.waterMeterReading.deleteMany({
         where: { societyId, billingPeriodId: dto.billingPeriodId },
@@ -363,6 +381,7 @@ export class WaterService {
       0,
     );
     const totalExcess = readings.reduce((sum, r) => sum + (r.excessCharge?.toNumber() ?? 0), 0);
+    const costSummary = await waterCostSummaryOf(this.prisma, societyId, periodId);
     const ratePerUnit =
       readings.length > 0 && readings[0].effectiveRate
         ? readings[0].effectiveRate.toNumber()
@@ -378,6 +397,8 @@ export class WaterService {
       totalCharge,
       /** How much of totalCharge came from units above the usage limit. */
       totalExcess,
+      /** What the month's water cost was made of; null for a month saved before this was kept. */
+      costSummary,
       ratePerUnit,
       readings: readings.map((r) => ({
         id: r.id,

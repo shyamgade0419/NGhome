@@ -28,6 +28,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import { maintenanceSheetFileName } from '@/utils/sheetFileName';
 import apiClient from '@/api/client';
 import { billingApi } from '@/api/endpoints/billing.api';
 import { useAuth, useIsSocietyAdmin } from '@/hooks/useAuth';
@@ -57,6 +59,14 @@ interface FlatRow {
   residentName: string;
   residentPhone: string | null;
   generalMaintenance: number;
+  /** The flat's meter readings for this month; null when none were recorded. */
+  waterReading?: {
+    openingReading: number;
+    closingReading: number;
+    consumption: number;
+    unit?: string;
+    effectiveRate?: number | null;
+  } | null;
   waterCharges: number;
   adjustments: number;
   lateFee: number;
@@ -67,6 +77,42 @@ interface FlatRow {
   /** What the flat still holds in advance. */
   advanceBalance?: number;
   totalPayable: number;
+}
+
+/** A meter reading as shown to people: up to 3 decimals, none when it is a whole number. */
+const reading = (n: number | null | undefined): string =>
+  n == null ? '—' : String(Math.round(toNum(n) * 1000) / 1000);
+
+/** What the month's water cost was made of; mirrors `waterCostSummary` on the statement. */
+interface WaterCostSummary {
+  municipalWaterBill: number;
+  tankerCost: number;
+  commonElectricityBill: number;
+  electricityWaterPercent: number;
+  electricityWaterCost: number;
+  totalWaterCost: number;
+  totalUnits: number;
+  ratePerUnit: number;
+}
+
+function WaterCostCard({ costs }: { costs: WaterCostSummary }) {
+  return (
+    <View style={[styles.breakdownCard, { marginBottom: spacing.sm }]}>
+      <Text style={styles.costTitle}>Water cost this month</Text>
+      <BreakdownRow label="Municipal water bill" value={costs.municipalWaterBill} />
+      <BreakdownRow label="Tanker water" value={costs.tankerCost} />
+      <BreakdownRow
+        label={`Power bill for pumps (${reading(costs.electricityWaterPercent)}% of ${inr(costs.commonElectricityBill)})`}
+        value={costs.electricityWaterCost}
+      />
+      <View style={styles.breakdownDivider} />
+      <BreakdownRow label="Total water cost" value={costs.totalWaterCost} bold />
+      <BreakdownText
+        label="Shared over"
+        value={`${reading(costs.totalUnits)} KL at ${inr(Math.round(costs.ratePerUnit * 100) / 100)}/KL`}
+      />
+    </View>
+  );
 }
 
 // ── Period selector ───────────────────────────────────────────────────────────
@@ -299,6 +345,13 @@ function BillDetailModal({
                 {/* Breakdown */}
                 <View style={styles.breakdownCard}>
                   <BreakdownRow label="Maintenance" value={maintenance} />
+                  {flat.waterReading && (
+                    <>
+                      <BreakdownText label="Previous reading" value={reading(flat.waterReading.openingReading)} />
+                      <BreakdownText label="Current reading" value={reading(flat.waterReading.closingReading)} />
+                      <BreakdownText label="Units consumed" value={`${reading(flat.waterReading.consumption)} ${flat.waterReading.unit ?? 'KL'}`} />
+                    </>
+                  )}
                   {water > 0 && <BreakdownRow label="Water Charges" value={water} tint={colors.info} />}
                   {lateFee > 0 && <BreakdownRow label="Late Fee" value={lateFee} tint={colors.error} />}
                   {arrears > 0 && <BreakdownRow label="Arrears (earlier periods)" value={arrears} tint={colors.error} />}
@@ -472,6 +525,15 @@ function BillDetailModal({
   );
 }
 
+function BreakdownText({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.breakdownRow}>
+      <Text style={styles.breakdownLabel}>{label}</Text>
+      <Text style={styles.breakdownValue}>{value}</Text>
+    </View>
+  );
+}
+
 function BreakdownRow({
   label, value, tint, bold, signed,
 }: { label: string; value: number; tint?: string; bold?: boolean; signed?: boolean }) {
@@ -557,6 +619,16 @@ function FlatCard({
           </View>
         </View>
 
+        {flat.waterReading && (
+          <View style={styles.noteRow}>
+            <Ionicons name="water-outline" size={13} color={colors.info} />
+            <Text style={styles.noteText}>
+              Meter {reading(flat.waterReading.openingReading)} → {reading(flat.waterReading.closingReading)} ·{' '}
+              {reading(flat.waterReading.consumption)} {flat.waterReading.unit ?? 'KL'} used
+            </Text>
+          </View>
+        )}
+
         {toNum(flat.arrears) > 0 && (
           <View style={styles.noteRow}>
             <Ionicons name="alert-circle-outline" size={13} color={colors.error} />
@@ -602,7 +674,7 @@ function FlatCard({
  * sheet needs it, and resident name + phone are far more useful for chasing
  * payment.
  */
-function buildSheetHtml(periodLabel: string, rows: FlatRow[]): string {
+function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSummary | null): string {
   const generated = new Date().toLocaleDateString('en-IN', {
     day: 'numeric', month: 'long', year: 'numeric',
   });
@@ -617,6 +689,9 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[]): string {
         <td>${r.residentName || '—'}</td>
         <td class="mono">${r.residentPhone || '—'}</td>
         <td class="num">${inr(r.generalMaintenance)}</td>
+        <td class="num">${r.waterReading ? reading(r.waterReading.openingReading) : '—'}</td>
+        <td class="num">${r.waterReading ? reading(r.waterReading.closingReading) : '—'}</td>
+        <td class="num">${r.waterReading ? reading(r.waterReading.consumption) : '—'}</td>
         <td class="num">${inr(r.waterCharges)}</td>
         ${toNum(r.arrears) > 0 ? `<td class="num arrears">${inr(r.arrears)}</td>` : '<td class="num">—</td>'}
         <td class="num total">${inr(r.totalPayable)}</td>
@@ -637,11 +712,11 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[]): string {
   .summary { display: flex; gap: 26px; margin-bottom: 14px; }
   .summary div { font-size: 11px; color: #4A5568; }
   .summary b { display: block; font-size: 16px; color: #0D2147; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  th { text-align: left; background: #0D2147; color: #fff; padding: 7px 9px;
-       font-size: 9.5px; letter-spacing: .4px; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  th { text-align: left; background: #0D2147; color: #fff; padding: 7px 6px;
+       font-size: 9px; letter-spacing: .4px; text-transform: uppercase; }
   th.num, td.num { text-align: right; }
-  td { padding: 6px 9px; border-bottom: 1px solid #E2E8F0; }
+  td { padding: 6px 6px; border-bottom: 1px solid #E2E8F0; }
   tr:nth-child(even) td { background: #F8FAFC; }
   td.flat { font-weight: 700; }
   td.mono { font-family: 'Courier New', monospace; font-size: 10.5px; }
@@ -650,6 +725,7 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[]): string {
   td.status { font-weight: 700; font-size: 9.5px; letter-spacing: .3px; }
   td.status.paid { color: #15803D; }
   td.status.pending { color: #92400E; }
+  .costs { font-size: 11px; color: #4A5568; margin-bottom: 10px; }
   .foot { margin-top: 12px; font-size: 9px; color: #94A3B8; }
 </style></head>
 <body>
@@ -662,10 +738,11 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[]): string {
     <div><b style="color:#15803D">${inr(totalCollected)}</b>Collected</div>
     <div><b style="color:#B45309">${inr(totalPending)}</b>Pending</div>
   </div>
+  ${costs ? `<div class="costs">Water cost this month: municipal ${inr(costs.municipalWaterBill)} + tanker ${inr(costs.tankerCost)} + pump power ${inr(costs.electricityWaterCost)} = <b>${inr(costs.totalWaterCost)}</b> over ${reading(costs.totalUnits)} KL (${inr(Math.round(costs.ratePerUnit * 100) / 100)}/KL)</div>` : ''}
   <table>
     <thead><tr>
       <th>Flat</th><th>Resident</th><th>Phone</th>
-      <th class="num">Maintenance</th><th class="num">Water</th><th class="num">Arrears</th>
+      <th class="num">Maintenance</th><th class="num">Previous</th><th class="num">Current</th><th class="num">Units</th><th class="num">Water charge</th><th class="num">Arrears</th>
       <th class="num">Total</th><th>Status</th>
     </tr></thead>
     <tbody>${body}</tbody>
@@ -724,12 +801,16 @@ export default function MaintenanceSheetScreen() {
         `/billing/periods/${selectedPeriodId}/statement`,
       );
       const body = (res.data as any)?.data ?? res.data;
-      return (body?.statements ?? []) as FlatRow[];
+      return {
+        rows: (body?.statements ?? []) as FlatRow[],
+        waterCosts: (body?.waterCostSummary ?? null) as WaterCostSummary | null,
+      };
     },
     enabled: !!selectedPeriodId,
   });
 
-  const rows: FlatRow[] = sheetData ?? [];
+  const rows: FlatRow[] = sheetData?.rows ?? [];
+  const waterCosts = sheetData?.waterCosts ?? null;
 
   // Stats
   const totalFlats = rows.length;
@@ -757,11 +838,20 @@ export default function MaintenanceSheetScreen() {
     setIsExporting(true);
     try {
       const label = selectedPeriod ? billingPeriodName(selectedPeriod) : 'Maintenance Sheet';
-      const html = buildSheetHtml(label, filtered);
+      const html = buildSheetHtml(label, filtered, waterCosts);
       // 792x612 is US Letter with width/height swapped — Print.Orientation
       // only takes effect on iOS, so this is what actually forces landscape
       // on Android too.
-      const { uri } = await Print.printToFileAsync({ html, width: 792, height: 612 });
+      const printed = await Print.printToFileAsync({ html, width: 792, height: 612 });
+      // expo-print saves under a random name; give it the month and the time it was made.
+      let uri = printed.uri;
+      try {
+        const named = `${FileSystem.cacheDirectory}${maintenanceSheetFileName(label)}`;
+        await FileSystem.copyAsync({ from: printed.uri, to: named });
+        uri = named;
+      } catch {
+        // Keep the original file: a PDF with an odd name still beats none.
+      }
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
           mimeType: 'application/pdf',
@@ -905,6 +995,7 @@ export default function MaintenanceSheetScreen() {
             />
           )}
           contentContainerStyle={styles.list}
+          ListHeaderComponent={waterCosts ? <WaterCostCard costs={waterCosts} /> : null}
           ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
           refreshControl={
             <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />
@@ -1016,6 +1107,8 @@ const styles = StyleSheet.create({
   amountItem: { gap: 2 },
   amountLabel: { ...typography.labelSmall, color: colors.textTertiary, textTransform: 'uppercase', letterSpacing: 0.5 },
   amountValue: { ...typography.bodyMedium, color: colors.text, fontWeight: '600' },
+
+  costTitle: { ...typography.labelLarge, color: colors.text, fontWeight: '700' },
 
   noteRow: { flexDirection: 'row', gap: spacing.xs, alignItems: 'flex-start' },
   noteText: { ...typography.bodySmall, color: colors.textSecondary, flex: 1, lineHeight: 17 },
