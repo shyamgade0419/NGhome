@@ -45,6 +45,8 @@ export function billingPeriodName(p: Pick<BillingPeriod, 'periodYear' | 'periodM
 
 // Matches backend MaintenanceBill Prisma model
 export interface MaintenanceBill {
+  /** The flat's meter for the month (resident/admin bill detail); null when none was recorded. */
+  waterReading?: { openingReading: number; closingReading: number; consumption: number; unit?: string } | null;
   id: string;
   societyId: string;
   billingPeriodId: string;

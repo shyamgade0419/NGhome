@@ -21,6 +21,9 @@ import { Card } from '@/components/ui/Card';
 import { colors, spacing, typography, radius } from '@/theme';
 import { inr } from '@/utils/format';
 
+/** A meter reading as people read it: up to 3 decimals, none for a whole number. */
+const reading = (n: number): string => String(Math.round(n * 1000) / 1000);
+
 function InfoRow({ label, value, valueStyle }: { label: string; value: string; valueStyle?: any }) {
   return (
     <View style={infoStyles.row}>
@@ -62,7 +65,19 @@ export default function ResidentBillDetailScreen() {
       `🏢 Maintenance Bill — ${bill.invoiceNumber}`,
       `Flat: ${bill.flatCode ?? ''}`,
       `Total: ${inr(bill.totalAmount)}`,
-      ...(water > 0 ? [`   • Maintenance: ₹${parseFloat(bill.baseAmount ?? '0').toLocaleString('en-IN')}`, `   • Water: ₹${water.toLocaleString('en-IN')}`] : []),
+      ...(water > 0 || bill.waterReading
+        ? [
+            `   • General Maintenance: ₹${parseFloat(bill.baseAmount ?? '0').toLocaleString('en-IN')}`,
+            ...(bill.waterReading
+              ? [
+                  `   • Previous Reading: ${reading(bill.waterReading.openingReading)}`,
+                  `   • Current Reading: ${reading(bill.waterReading.closingReading)}`,
+                  `   • Units Consumed: ${reading(bill.waterReading.consumption)} ${bill.waterReading.unit ?? 'KL'}`,
+                ]
+              : []),
+            `   • Water Charge: ₹${water.toLocaleString('en-IN')}`,
+          ]
+        : []),
       `Status: ${bill.isPaid ? '✅ PAID' : `⚠️ Due ₹${pending.toLocaleString('en-IN')}`}`,
     ];
     try {
@@ -135,6 +150,13 @@ export default function ResidentBillDetailScreen() {
           <Text style={styles.sectionTitle}>Charge Breakdown</Text>
 
           <InfoRow label="Maintenance" value={`₹${base.toLocaleString('en-IN')}`} />
+          {bill.waterReading && (
+            <>
+              <InfoRow label="Previous Reading" value={reading(bill.waterReading.openingReading)} />
+              <InfoRow label="Current Reading" value={reading(bill.waterReading.closingReading)} />
+              <InfoRow label="Units Consumed" value={`${reading(bill.waterReading.consumption)} ${bill.waterReading.unit ?? 'KL'}`} />
+            </>
+          )}
           {water > 0 && (
             <InfoRow
               label="Water Charges"

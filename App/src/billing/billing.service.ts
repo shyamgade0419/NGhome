@@ -765,7 +765,21 @@ export class BillingService {
       },
     });
     if (!bill) throw new NotFoundException('Bill not found');
-    return bill;
+    // The flat's meter for this month, so the bill can show previous / current reading and units.
+    const reading = await this.prisma.waterMeterReading.findFirst({
+      where: { societyId, flatId: bill.flatId, billingPeriodId: bill.billingPeriodId },
+    });
+    return {
+      ...bill,
+      waterReading: reading
+        ? {
+            openingReading: reading.openingReading.toNumber(),
+            closingReading: reading.closingReading.toNumber(),
+            consumption: reading.consumption.toNumber(),
+            unit: reading.unit,
+          }
+        : null,
+    };
   }
 
   /**

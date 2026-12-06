@@ -682,6 +682,8 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSu
   const totalPending = rows.reduce((s, r) => s + (r.isPaid ? 0 : toNum(r.totalPayable)), 0);
   const paidCount = rows.filter((r) => r.isPaid).length;
 
+  // A society with no water billing gets no water columns at all.
+  const hasWater = rows.some((r) => r.waterReading || toNum(r.waterCharges) > 0);
   const body = rows
     .map((r) => `
       <tr>
@@ -689,10 +691,10 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSu
         <td>${r.residentName || '—'}</td>
         <td class="mono">${r.residentPhone || '—'}</td>
         <td class="num">${inr(r.generalMaintenance)}</td>
-        <td class="num">${r.waterReading ? reading(r.waterReading.openingReading) : '—'}</td>
+        ${hasWater ? `<td class="num">${r.waterReading ? reading(r.waterReading.openingReading) : '—'}</td>
         <td class="num">${r.waterReading ? reading(r.waterReading.closingReading) : '—'}</td>
         <td class="num">${r.waterReading ? reading(r.waterReading.consumption) : '—'}</td>
-        <td class="num">${inr(r.waterCharges)}</td>
+        <td class="num">${inr(r.waterCharges)}</td>` : ''}
         ${toNum(r.arrears) > 0 ? `<td class="num arrears">${inr(r.arrears)}</td>` : '<td class="num">—</td>'}
         <td class="num total">${inr(r.totalPayable)}</td>
         <td class="status ${r.isPaid ? 'paid' : 'pending'}">${r.isPaid ? 'PAID' : 'PENDING'}</td>
@@ -742,7 +744,7 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSu
   <table>
     <thead><tr>
       <th>Flat</th><th>Resident</th><th>Phone</th>
-      <th class="num">Maintenance</th><th class="num">Previous</th><th class="num">Current</th><th class="num">Units</th><th class="num">Water charge</th><th class="num">Arrears</th>
+      <th class="num">Maintenance</th>${hasWater ? '<th class="num">Previous</th><th class="num">Current</th><th class="num">Units</th><th class="num">Water charge</th>' : ''}<th class="num">Arrears</th>
       <th class="num">Total</th><th>Status</th>
     </tr></thead>
     <tbody>${body}</tbody>
