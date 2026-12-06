@@ -13,6 +13,15 @@ export interface WaterCostSummaryView {
   ratePerUnit: number;
 }
 
+/** A flat's meter for one month as the apps show it, or null when none was recorded. */
+export function meterView(
+  r: { openingReading: { toNumber(): number }; closingReading: { toNumber(): number }; consumption: { toNumber(): number }; unit: string } | null | undefined,
+) {
+  return r
+    ? { openingReading: r.openingReading.toNumber(), closingReading: r.closingReading.toNumber(), consumption: r.consumption.toNumber(), unit: r.unit }
+    : null;
+}
+
 /** The saved breakdown for a period, or null for a month whose readings were saved before it was kept. */
 export async function waterCostSummaryOf(
   prisma: Pick<PrismaService, 'waterCostSummary'>,

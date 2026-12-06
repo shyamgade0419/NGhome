@@ -427,6 +427,13 @@ function BillCard({ bill, owed, upiId, societyName, verificationRequired, onPaid
                 )}
               </>
             )}
+            {bill.waterReading && (
+              <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm space-y-0.5">
+                <div className="flex justify-between"><span className="text-slate-600">Previous reading</span><span className="font-medium">{Math.round(bill.waterReading.openingReading * 1000) / 1000}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Current reading</span><span className="font-medium">{Math.round(bill.waterReading.closingReading * 1000) / 1000}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Units consumed</span><span className="font-medium">{Math.round(bill.waterReading.consumption * 1000) / 1000} {bill.waterReading.unit ?? 'KL'}</span></div>
+              </div>
+            )}
             <div className="flex justify-between text-sm font-bold border-t border-slate-200 pt-1.5 mt-1.5">
               <span className="text-slate-900">Total</span>
               <span>{formatCurrency(bill.totalAmount)}</span>

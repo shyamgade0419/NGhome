@@ -1,4 +1,4 @@
-import { waterCostSummaryOf } from '../water/water-cost-summary';
+import { waterCostSummaryOf, meterView } from '../water/water-cost-summary';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
   Injectable,
@@ -743,7 +743,15 @@ export class BillingService {
       }),
       this.prisma.maintenanceBill.count({ where: { societyId, flatId, isPublished: true } }),
     ]);
-    return { data, meta: buildPaginationMeta(total, page, limit) };
+    // Each bill's meter for its month, so the resident sees previous / current reading and units.
+    const readings = await this.prisma.waterMeterReading.findMany({
+      where: { societyId, flatId, billingPeriodId: { in: data.map((b) => b.billingPeriodId) } },
+    });
+    const withReadings = data.map((b) => ({
+      ...b,
+      waterReading: meterView(readings.find((r) => r.billingPeriodId === b.billingPeriodId)),
+    }));
+    return { data: withReadings, meta: buildPaginationMeta(total, page, limit) };
   }
 
   async findBillById(societyId: string, billId: string, flatId?: string) {
@@ -769,17 +777,7 @@ export class BillingService {
     const reading = await this.prisma.waterMeterReading.findFirst({
       where: { societyId, flatId: bill.flatId, billingPeriodId: bill.billingPeriodId },
     });
-    return {
-      ...bill,
-      waterReading: reading
-        ? {
-            openingReading: reading.openingReading.toNumber(),
-            closingReading: reading.closingReading.toNumber(),
-            consumption: reading.consumption.toNumber(),
-            unit: reading.unit,
-          }
-        : null,
-    };
+    return { ...bill, waterReading: meterView(reading) };
   }
 
   /**
