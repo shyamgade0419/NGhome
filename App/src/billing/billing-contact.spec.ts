@@ -57,6 +57,7 @@ describe('the reminder template', () => {
   const vars = {
     name: 'Asha', flat: 'A-101', month: 'October 2026', amount: '3,500', total: '4,000',
     dueDate: '10 Oct 2026', invoice: 'INV-7', society: 'Green Park', upi: 'gp@upi',
+    lateFeeNote: '', lateFee: '', lastFreeDate: '',
   };
 
   it('fills every placeholder wherever it appears', () => {

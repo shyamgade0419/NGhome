@@ -1,7 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappSettingsStore } from './whatsapp-settings.store';
+import { lateFeeVars } from '../billing/late-fee-note';
 import { breakdownsFor } from '../billing/bill-breakdown';
 import { pickBillContact } from '../billing/billing-contact';
 import { MONTH_NAMES, readFinalReminderTemplate, readReminderTemplate, renderReminder } from '../billing/reminder-template';
@@ -51,6 +52,9 @@ const gapMs = () => {
 };
 /** The official API has no ban to avoid, so its pause is only to stay polite to Meta. */
 const cloudGapMs = () => Number(process.env.WHATSAPP_CLOUD_GAP_MS ?? 250);
+/** Bulk reminders go out this many at a time, the next batch this many minutes later. */
+const BULK_BATCH_SIZE = Number(process.env.WHATSAPP_BULK_BATCH_SIZE ?? 40);
+const BULK_BATCH_GAP_MIN = Number(process.env.WHATSAPP_BULK_BATCH_GAP_MIN ?? 20);
 const dailyCap = () => Number(process.env.WHATSAPP_DAILY_CAP ?? 250);
 const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve());
 
@@ -199,10 +203,11 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     dedupeKey: string,
     to: Recipient,
     message: { body: string; params?: Record<string, string> },
+    sendAfter?: Date,
   ): Promise<boolean> {
     try {
       await this.prisma.whatsappMessage.create({
-        data: { societyId, kind, dedupeKey, recipientUserId: to.userId, toPhone: to.phone, body: message.body, ...(message.params ? { params: message.params } : {}) },
+        data: { societyId, kind, dedupeKey, recipientUserId: to.userId, toPhone: to.phone, body: message.body, ...(message.params ? { params: message.params } : {}), ...(sendAfter ? { sendAfter } : {}) },
       });
       return true;
     } catch (err) {
@@ -430,6 +435,10 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     const society = await this.societyName(societyId);
     const upi = ((settings.additionalConfig as { upiId?: unknown } | null)?.upiId as string | undefined) ?? '';
     const money = (d: Prisma.Decimal) => Number(d).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const lateFee = await this.prisma.societyConfiguration.findUnique({
+      where: { societyId },
+      select: { lateFeeType: true, lateFeeValue: true, lateFeeMaxAmount: true, gracePeriodDays: true },
+    });
 
     let added = 0;
     for (const [flatId, { latest, owed }] of perFlat) {
@@ -449,6 +458,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
         invoice: latest.invoiceNumber,
         society,
         upi,
+        ...lateFeeVars(lateFee, latest, now),
       });
       const values = { name: to.name, flat: latest.flatCode, month, amount: money(owed), dueDate, society };
       let message = this.compose(settings.provider, 'REMINDER', values, text);
@@ -459,6 +469,76 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       if (await this.enqueue(societyId, 'REMINDER', `reminder:${flatId}:${date}`, to, message)) added += 1;
     }
     return added;
+  }
+
+  /**
+   * The admin asked to remind the unpaid flats of one period now. Every message goes out of the society's own linked
+   * number (or its Meta account), through the same paced queue as everything else: never from anyone's personal phone.
+   * Sent in batches (40 by default): the first batch goes straight away, each next one 20 minutes after the one
+   * before, so a long list does not leave the number in one burst. A flat reminded earlier the same day is not messaged twice.
+   * `billIds` limits it to some flats (one flat's Send button). Throws a plain reason when this society cannot send.
+   */
+  async enqueueBulkReminders(
+    societyId: string,
+    periodId: string,
+    opts: { billIds?: string[]; now?: Date } = {},
+  ): Promise<{ queued: number; alreadyQueued: number; withoutNumber: string[]; batches: number; batchSize: number; gapMinutes: number }> {
+    const now = opts.now ?? new Date();
+    const settings = await this.active(societyId);
+    if (!settings) throw new BadRequestException(await this.cannotSendReason(societyId));
+    const period = await this.prisma.billingPeriod.findFirst({ where: { id: periodId, societyId } });
+    if (!period) throw new NotFoundException('Billing period not found');
+
+    const bills = await this.prisma.maintenanceBill.findMany({
+      where: {
+        societyId, billingPeriodId: periodId, isPublished: true, isPaid: false, pendingAmount: { gt: 0 },
+        ...(opts.billIds ? { id: { in: opts.billIds } } : {}),
+      },
+      orderBy: { flatCode: 'asc' },
+    });
+    const contacts = await this.contactsOf(societyId, bills.map((b) => b.flatId));
+    const template = readReminderTemplate(settings.additionalConfig);
+    const lateFee = await this.prisma.societyConfiguration.findUnique({
+      where: { societyId },
+      select: { lateFeeType: true, lateFeeValue: true, lateFeeMaxAmount: true, gracePeriodDays: true },
+    });
+    const society = await this.societyName(societyId);
+    const upi = ((settings.additionalConfig as { upiId?: unknown } | null)?.upiId as string | undefined) ?? '';
+    const month = `${MONTH_NAMES[period.periodMonth] ?? ''} ${period.periodYear}`.trim();
+    const money = (d: Prisma.Decimal) => Number(d).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const { date } = istParts(now);
+
+    let queued = 0;
+    let alreadyQueued = 0;
+    const withoutNumber: string[] = [];
+    for (const bill of bills) {
+      const to = contacts.get(bill.flatId);
+      if (!to) {
+        withoutNumber.push(bill.flatCode);
+        continue;
+      }
+      const dueDate = dueLabel(bill.dueDate);
+      const text = renderReminder(template, {
+        name: to.name, flat: bill.flatCode, month, amount: money(bill.pendingAmount), total: money(bill.totalAmount),
+        dueDate, invoice: bill.invoiceNumber, society, upi, ...lateFeeVars(lateFee, bill, now),
+      });
+      const values = { name: to.name, flat: bill.flatCode, month, amount: money(bill.pendingAmount), dueDate, society };
+      const message = this.compose(settings.provider, 'REMINDER', values, text);
+      // Same key as the automatic reminder, so the two can never both go out for a flat on one day.
+      const sendAfter = new Date(now.getTime() + Math.floor(queued / BULK_BATCH_SIZE) * BULK_BATCH_GAP_MIN * MINUTE_MS);
+      if (await this.enqueue(societyId, 'REMINDER', `reminder:${bill.flatId}:${date}`, to, message, sendAfter)) queued += 1;
+      else alreadyQueued += 1;
+    }
+    return { queued, alreadyQueued, withoutNumber, batches: Math.ceil(queued / BULK_BATCH_SIZE), batchSize: BULK_BATCH_SIZE, gapMinutes: BULK_BATCH_GAP_MIN };
+  }
+
+  /** Why this society cannot send WhatsApp right now, in words for the admin. */
+  private async cannotSendReason(societyId: string): Promise<string> {
+    const s = await this.settingsOf(societyId);
+    if (!s.allowed) return 'WhatsApp messages are not switched on for this society. Ask the platform owner to allow them.';
+    if (!s.linked) return s.provider === 'CLOUD' ? "Connect the society's WhatsApp Business account first (Settings → WhatsApp)." : "Link the society's WhatsApp number first (Settings → WhatsApp on the web).";
+    if (!s.enabled) return 'WhatsApp automation is switched off. Turn it on in Settings → WhatsApp.';
+    return 'WhatsApp is not ready to send. Check the number is still linked in Settings → WhatsApp.';
   }
 
   /** Every society that has automation switched on: queue today's reminders if today is one of its reminder days. */

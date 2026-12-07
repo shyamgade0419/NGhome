@@ -4,6 +4,7 @@ import { SafeAreaView } from '@/components/layout/GlassSafeArea';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { billingApi } from '@/api/endpoints/billing.api';
+import { whatsappApi } from '@/api/endpoints/whatsapp.api';
 import { Button } from '@/components/ui/Button';
 import { colors, radius, spacing, typography } from '@/theme';
 import { inr } from '@/utils/format';
@@ -29,6 +30,40 @@ export function RemindAllModal({ periodId, onClose }: { periodId: string; onClos
     queryFn: () => billingApi.getReminders(periodId),
   });
   const list = data ?? [];
+
+  // With the society's own number linked and switched on, WhatsApp goes out of it (in batches) rather than from this phone.
+  const { data: wa } = useQuery({ queryKey: ['whatsapp-status'], queryFn: () => whatsappApi.status() });
+  const fromSociety = !!wa && wa.allowed && wa.enabled && wa.hasSession;
+
+  const whatsappRemind = useMutation({
+    mutationFn: (billIds?: string[]) => billingApi.sendWhatsappReminders(periodId, billIds),
+    onSuccess: (r) =>
+      Alert.alert(
+        r.queued > 0 ? 'Reminders queued' : 'Nothing new to send',
+        [
+          r.queued > 0
+            ? `${r.queued} reminder${r.queued === 1 ? '' : 's'} will go out of the society's WhatsApp number` +
+              (r.batches > 1 ? `, in ${r.batches} batches of ${r.batchSize}, ${r.gapMinutes} minutes apart` : '') +
+              ', between 9am and 8pm.'
+            : '',
+          r.alreadyQueued ? `${r.alreadyQueued} already reminded today.` : '',
+          r.withoutNumber.length ? `No number saved for: ${r.withoutNumber.join(', ')}.` : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      ),
+    onError: (e: any) => Alert.alert('Could not queue the reminders', e?.response?.data?.message ?? 'Please try again.'),
+  });
+  const confirmWhatsapp = () =>
+    Alert.alert(
+      'WhatsApp all unpaid flats',
+      `Send a WhatsApp reminder to ${list.length} flat${list.length === 1 ? '' : 's'} from the society's number? Batches of 40 go out 20 minutes apart.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Send', onPress: () => whatsappRemind.mutate(undefined) },
+      ],
+    );
+  const remindFlat = (item: BillReminder) => (fromSociety ? whatsappRemind.mutate([item.billId]) : openWhatsApp(item));
 
   const notifyAll = useMutation({
     mutationFn: () => billingApi.sendReminders(periodId),
@@ -71,8 +106,15 @@ export function RemindAllModal({ periodId, onClose }: { periodId: string; onClos
             ListHeaderComponent={
               list.length > 0 ? (
                 <View style={s.notifyBox}>
-                  <Button label={`Notify all ${list.length} in the app`} onPress={confirmNotify} loading={notifyAll.isPending} fullWidth />
-                  <Text style={s.hint}>Sends a notification, with a sound, to every unpaid flat at once. For WhatsApp, tap Send on each row.</Text>
+                  {fromSociety && (
+                    <Button label={`WhatsApp all ${list.length} from the society number`} onPress={confirmWhatsapp} loading={whatsappRemind.isPending} fullWidth />
+                  )}
+                  <Button label={`Notify all ${list.length} in the app`} onPress={confirmNotify} loading={notifyAll.isPending} fullWidth variant={fromSociety ? 'outline' : undefined} />
+                  <Text style={s.hint}>
+                    {fromSociety
+                      ? "WhatsApp goes out of the society's linked number, 40 at a time with a pause between batches. Nothing is sent from this phone."
+                      : "Sends a notification, with a sound, to every unpaid flat at once. The society's WhatsApp number is not linked or switched on, so each Send opens WhatsApp on this phone."}
+                  </Text>
                 </View>
               ) : null
             }
@@ -93,7 +135,7 @@ export function RemindAllModal({ periodId, onClose }: { periodId: string; onClos
                 <Text style={s.amount}>{inr(item.pendingAmount)}</Text>
                 <TouchableOpacity
                   style={[s.wa, !item.residentPhone && s.waNoNumber]}
-                  onPress={() => openWhatsApp(item)}
+                  onPress={() => remindFlat(item)}
                   accessibilityLabel={`WhatsApp Flat ${item.flatCode}`}
                 >
                   <Ionicons name="logo-whatsapp" size={16} color="#128C5E" />

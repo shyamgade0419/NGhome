@@ -7,7 +7,7 @@ import {
   Send, CheckCircle2, Lock, Droplets, MessageSquare, LayoutList,
 } from 'lucide-react';
 import Link from 'next/link';
-import { accountsApi, billingApi, paymentsApi, waterApi } from '@/lib/api/endpoints';
+import { accountsApi, billingApi, paymentsApi, waterApi, whatsappApi } from '@/lib/api/endpoints';
 import { whatsappUrl } from '@/lib/reminders';
 import type { BillReminder } from '@/lib/reminders';
 import { Modal } from '@/components/ui/Modal';
@@ -127,6 +127,40 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
     enabled: remindersOpen,
   });
   const reminderFor = (billId: string) => reminderList?.find((r) => r.billId === billId);
+
+  /* Can reminders go out of the society's own WhatsApp number? Then nothing opens on the admin's personal phone. */
+  const { data: waStatus } = useQuery({
+    queryKey: ['whatsapp-status'],
+    queryFn: () => whatsappApi.status().then((r: any) => (r.data ?? r) as { allowed: boolean; enabled: boolean; hasSession: boolean }),
+    enabled: remindersOpen,
+  });
+  const fromSociety = !!waStatus && waStatus.allowed && waStatus.enabled && waStatus.hasSession;
+
+  const whatsappRemindMutation = useMutation({
+    mutationFn: (billIds?: string[]) => billingApi.sendWhatsappReminders(id, billIds).then((r: any) => r.data ?? r),
+    onSuccess: (r: { queued: number; alreadyQueued: number; withoutNumber: string[]; batches: number; batchSize: number; gapMinutes: number }) => {
+      const parts = [
+        r.queued > 0
+          ? `${r.queued} reminder${r.queued === 1 ? '' : 's'} queued from the society's WhatsApp number` +
+            (r.batches > 1 ? ` in ${r.batches} batches of ${r.batchSize}, ${r.gapMinutes} min apart` : '') +
+            ' (sent between 9am and 8pm)'
+          : 'Nothing new to send',
+        r.alreadyQueued ? `${r.alreadyQueued} already reminded today` : '',
+        r.withoutNumber.length ? `no number for: ${r.withoutNumber.join(', ')}` : '',
+      ].filter(Boolean);
+      toast.success(parts.join('. '), { duration: 8000 });
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.message ?? 'Could not queue the reminders'),
+  });
+  /** One flat's Remind button: from the society's number when it has one, otherwise the old wa.me link. */
+  const remindFlat = (billId: string) => {
+    if (fromSociety) {
+      whatsappRemindMutation.mutate([billId]);
+      return;
+    }
+    const r = reminderFor(billId);
+    if (r) openWhatsApp(r.message, r.residentPhone);
+  };
 
   const sendRemindersMutation = useMutation({
     mutationFn: () => billingApi.sendReminders(id).then((r: any) => r.data ?? r),
@@ -595,10 +629,7 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
                               </button>
                               <button
                                 disabled={!reminderFor(bill.id)}
-                                onClick={() => {
-                                  const r = reminderFor(bill.id);
-                                  if (r) openWhatsApp(r.message, r.residentPhone);
-                                }}
+                                onClick={() => remindFlat(bill.id)}
                                 title={
                                   reminderFor(bill.id)?.residentPhone
                                     ? `WhatsApp ${reminderFor(bill.id)?.residentName ?? 'Flat ' + bill.flatCode} (${(reminderFor(bill.id)?.residentType ?? '').toLowerCase()})`
@@ -1103,6 +1134,27 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
               </button>
             </div>
 
+            {/* Bulk send from the society's own number */}
+            {fromSociety ? (
+              <div className="px-5 py-3 border-b border-slate-100 bg-green-50 space-y-2">
+                <button
+                  onClick={() => whatsappRemindMutation.mutate(undefined)}
+                  disabled={whatsappRemindMutation.isPending || unpaidBills.length === 0}
+                  className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-60 transition-colors"
+                >
+                  <MessageSquare size={12} />
+                  {whatsappRemindMutation.isPending ? 'Queuing…' : `Send WhatsApp to all ${unpaidBills.length} unpaid`}
+                </button>
+                <p className="text-xs text-green-800">
+                  Goes out of the society&apos;s linked WhatsApp number, 40 at a time with a pause between batches. Nothing is sent from your own phone.
+                </p>
+              </div>
+            ) : (
+              <p className="px-5 py-2 border-b border-slate-100 bg-amber-50 text-xs text-amber-800">
+                The society&apos;s WhatsApp number is not linked or switched on, so each Send opens WhatsApp on this device. Link it in Settings → WhatsApp to send in bulk from the society number.
+              </p>
+            )}
+
             {/* List */}
             <div className="overflow-y-auto flex-1 divide-y divide-slate-50">
               {unpaidBills.map((bill) => {
@@ -1144,14 +1196,14 @@ export default function BillingPeriodDetailPage({ params }: { params: { id: stri
                     {/* WhatsApp button */}
                     <button
                       disabled={!reminder}
-                      onClick={() => reminder && openWhatsApp(reminder.message, phone)}
+                      onClick={() => reminder && remindFlat(bill.id)}
                       className={cn(
                         'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors shrink-0',
                         phone
                           ? 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200'
                           : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200',
                       )}
-                      title={phone ? `Open chat with ${phone}` : 'Open WhatsApp (pick contact manually)'}
+                      title={fromSociety ? "Send from the society's WhatsApp number" : phone ? `Open chat with ${phone}` : 'Open WhatsApp (pick contact manually)'}
                     >
                       <MessageSquare size={12} />
                       {phone ? 'Send' : 'Remind'}

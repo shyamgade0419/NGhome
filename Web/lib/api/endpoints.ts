@@ -108,6 +108,16 @@ export const billingApi = {
   sendReminders: (periodId: string): Promise<{ data: { unpaid: number; sent: number; withoutResident: string[] } }> =>
     api.post(`/billing/periods/${periodId}/remind`),
 
+  /**
+   * Queue a WhatsApp reminder from the society's own linked number for every unpaid flat of a period, or only the given
+   * bills. They go out in batches; nothing is sent from anyone's personal phone.
+   */
+  sendWhatsappReminders: (
+    periodId: string,
+    billIds?: string[],
+  ): Promise<{ data: { queued: number; alreadyQueued: number; withoutNumber: string[]; batches: number; batchSize: number; gapMinutes: number } }> =>
+    api.post(`/billing/periods/${periodId}/whatsapp-remind`, billIds ? { billIds } : {}),
+
   /** The wording of the payment reminder: the one in use, the default, and the placeholders it may use. */
   getReminderTemplate: (): Promise<{ data: ReminderTemplate }> => api.get('/billing/reminder-template'),
 

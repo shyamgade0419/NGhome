@@ -12,6 +12,8 @@ export const DEFAULT_REMINDER_TEMPLATE = [
   'Amount due: *₹{amount}*',
   'Due date: *{dueDate}*',
   '',
+  '{lateFeeNote}',
+  '',
   'Please pay and upload the payment in the NG Home app. Ignore this message if you have already paid.',
   '',
   '_{society}_',
@@ -28,6 +30,8 @@ export const DEFAULT_FINAL_REMINDER_TEMPLATE = [
   '',
   'Amount due: *₹{amount}*',
   'Due date: *{dueDate}*',
+  '',
+  '{lateFeeNote}',
   '',
   'Please pay at the earliest in the NG Home app. Ignore this message if you have already paid.',
   '',
@@ -52,6 +56,9 @@ export const REMINDER_PLACEHOLDERS: { token: string; meaning: string }[] = [
   { token: '{invoice}', meaning: 'the invoice number' },
   { token: '{society}', meaning: 'the society name' },
   { token: '{upi}', meaning: "the society's UPI ID, if one is set" },
+  { token: '{lateFeeNote}', meaning: 'a line warning of the late fee and the last day to pay without it; left out when no fee applies' },
+  { token: '{lateFee}', meaning: 'the late fee amount, if the society charges one' },
+  { token: '{lastFreeDate}', meaning: 'the last day to pay without the late fee' },
 ];
 
 export interface ReminderVars {
@@ -64,6 +71,10 @@ export interface ReminderVars {
   invoice: string;
   society: string;
   upi: string;
+  /** Late-fee wording (see late-fee-note.ts); empty strings when no fine applies. */
+  lateFeeNote: string;
+  lateFee: string;
+  lastFreeDate: string;
 }
 
 /** What is stored, tolerating a missing or non-text value: the admin's template, or the default. */
@@ -84,7 +95,8 @@ export function readFinalReminderTemplate(additionalConfig: unknown): string {
  * a name do nothing special.
  */
 export function renderReminder(template: string, vars: ReminderVars): string {
-  return template.replace(/\{(\w+)\}/g, (whole, key: string) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? vars[key as keyof ReminderVars] : whole,
-  );
+  return template
+    .replace(/\{(\w+)\}/g, (whole, key: string) => (Object.prototype.hasOwnProperty.call(vars, key) ? vars[key as keyof ReminderVars] : whole))
+    // A line that came out empty (no late fee to warn of) must not leave a gap of blank lines behind it.
+    .replace(/\n{3,}/g, '\n\n');
 }

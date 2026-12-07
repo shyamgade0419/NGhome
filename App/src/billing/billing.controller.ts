@@ -6,6 +6,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger'
 import { SystemRole } from '@prisma/client';
 import { BillingService } from './billing.service';
 import { LateFeeService } from './late-fee.service';
+import { WhatsappRemindDto } from './dto/whatsapp-remind.dto';
 import { WaiveLateFeeDto } from './dto/waive-late-fee.dto';
 import { CreateBillingPeriodDto } from './dto/create-billing-period.dto';
 import { AdjustBillDto } from './dto/adjust-bill.dto';
@@ -136,6 +137,14 @@ export class BillingController {
   @ApiOperation({ summary: 'Every unpaid flat with who to remind (tenant, else owner) and the reminder worded from the template' })
   reminders(@SocietyId() societyId: string, @Param('periodId') periodId: string) {
     return this.billingService.getReminders(societyId, periodId);
+  }
+
+  @Post('periods/:periodId/whatsapp-remind')
+  @UseGuards(RolesGuard)
+  @Roles(SystemRole.SOCIETY_ADMIN, SystemRole.SOCIETY_ACCOUNTANT)
+  @ApiOperation({ summary: "Queue a WhatsApp reminder, from the society's own linked number, for every unpaid flat (or the given bills), in batches" })
+  whatsappRemind(@SocietyId() societyId: string, @Param('periodId') periodId: string, @Body() dto: WhatsappRemindDto) {
+    return this.billingService.sendWhatsappReminders(societyId, periodId, dto.billIds);
   }
 
   @Post('periods/:periodId/remind')

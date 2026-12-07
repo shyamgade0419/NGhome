@@ -36,6 +36,8 @@ export function whatsappUrl(message: string, phone?: string | null): string {
 const SAMPLE: Record<string, string> = {
   name: 'Asha Rao', flat: 'A-101', month: 'October 2026', amount: '3,500', total: '4,000',
   dueDate: '10 Oct 2026', invoice: 'INV-0007', society: 'Your Society', upi: 'society@upi',
+  lateFee: '200', lastFreeDate: '10 Oct 2026',
+  lateFeeNote: 'If the maintenance is not cleared by *10 Oct 2026*, a late fee of *₹200* will be charged. To avoid the late fee, please clear the dues before *10 Oct 2026*.',
 };
 
 /** The template as one flat would receive it. A placeholder that is not known is left as typed, as the server does. */

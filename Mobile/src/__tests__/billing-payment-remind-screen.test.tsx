@@ -11,6 +11,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mockRecord = jest.fn();
 const mockSendReminders = jest.fn();
+const mockWhatsappRemind = jest.fn();
+let mockLinked = false;
 
 jest.mock('@/api/endpoints/payments.api', () => ({
   paymentsApi: { recordPayment: (...a: unknown[]) => mockRecord(...a) },
@@ -31,7 +33,11 @@ jest.mock('@/api/endpoints/billing.api', () => ({
       { billId: 'b3', flatId: 'f3', flatCode: 'A-103', userId: null, residentName: null, residentPhone: null, residentType: null, pendingAmount: '1000', message: 'Dear Resident' },
     ]),
     sendReminders: (...a: unknown[]) => mockSendReminders(...a),
+    sendWhatsappReminders: (...a: unknown[]) => mockWhatsappRemind(...a),
   },
+}));
+jest.mock('@/api/endpoints/whatsapp.api', () => ({
+  whatsappApi: { status: jest.fn(async () => ({ allowed: true, enabled: mockLinked, hasSession: mockLinked })) },
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => {
@@ -179,6 +185,40 @@ describe('Reminding the unpaid flats', () => {
     const tree = await mountRemind();
     await act(async () => { byLabel(tree, 'WhatsApp Flat A-102')[0].props.onPress(); });
     expect(open).toHaveBeenCalledWith(`https://wa.me/?text=${encodeURIComponent('Dear Omar, pay Rs 2,000')}`);
+  });
+
+  describe('with the society WhatsApp number linked', () => {
+    beforeEach(() => {
+      mockLinked = true;
+      mockWhatsappRemind.mockReset();
+      mockWhatsappRemind.mockResolvedValue({ queued: 3, alreadyQueued: 0, withoutNumber: ['A-103'], batches: 1, batchSize: 40, gapMinutes: 20 });
+    });
+    afterEach(() => { mockLinked = false; });
+
+    it('queues every unpaid flat from the society number after a confirmation, never opening this phone WhatsApp', async () => {
+      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any);
+      open.mockClear();
+      const tree = await mountRemind();
+      await until(() => tree.root.findAll((n: any) => n.props.label === 'WhatsApp all 3 from the society number').length > 0);
+      await pressButton(tree, 'WhatsApp all 3 from the society number');
+      const confirm = (Alert.alert as jest.Mock).mock.calls.pop();
+      expect(mockWhatsappRemind).not.toHaveBeenCalled(); // not until confirmed
+      await act(async () => { confirm[2].find((b: any) => b.text === 'Send').onPress(); });
+      await until(() => mockWhatsappRemind.mock.calls.length === 1);
+      expect(mockWhatsappRemind).toHaveBeenCalledWith('p1', undefined);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('sends one flat reminder from the society number too', async () => {
+      const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any);
+      open.mockClear();
+      const tree = await mountRemind();
+      await until(() => tree.root.findAll((n: any) => n.props.label === 'WhatsApp all 3 from the society number').length > 0);
+      await act(async () => { byLabel(tree, 'WhatsApp Flat A-101')[0].props.onPress(); });
+      await until(() => mockWhatsappRemind.mock.calls.length === 1);
+      expect(mockWhatsappRemind).toHaveBeenCalledWith('p1', ['b1']);
+      expect(open).not.toHaveBeenCalled();
+    });
   });
 
   it('notifies every unpaid flat in the app after a confirmation, and says who has no resident', async () => {

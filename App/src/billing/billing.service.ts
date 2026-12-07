@@ -1,3 +1,4 @@
+import { lateFeeVars } from './late-fee-note';
 import { waterCostSummaryOf, meterView } from '../water/water-cost-summary';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
@@ -640,7 +641,10 @@ export class BillingService {
     const period = await this.findPeriod(societyId, periodId);
     const [society, config, bills] = await Promise.all([
       this.prisma.society.findUnique({ where: { id: societyId }, select: { name: true, displayName: true } }),
-      this.prisma.societyConfiguration.findUnique({ where: { societyId }, select: { additionalConfig: true } }),
+      this.prisma.societyConfiguration.findUnique({
+        where: { societyId },
+        select: { additionalConfig: true, lateFeeType: true, lateFeeValue: true, lateFeeMaxAmount: true, gracePeriodDays: true },
+      }),
       this.prisma.maintenanceBill.findMany({
         where: { societyId, billingPeriodId: periodId, isPublished: true, isPaid: false, pendingAmount: { gt: 0 } },
         include: {
@@ -693,9 +697,17 @@ export class BillingService {
           invoice: bill.invoiceNumber,
           society: societyName,
           upi,
+          ...lateFeeVars(config, bill, new Date()),
         }),
       };
     });
+  }
+
+  /** Queue WhatsApp reminders for a period's unpaid flats, to go out of the society's own linked number in batches. */
+  async sendWhatsappReminders(societyId: string, periodId: string, billIds?: string[]) {
+    if (!this.whatsapp) throw new BadRequestException('WhatsApp is not available on this server.');
+    await this.findPeriod(societyId, periodId);
+    return this.whatsapp.enqueueBulkReminders(societyId, periodId, { billIds });
   }
 
   /**
