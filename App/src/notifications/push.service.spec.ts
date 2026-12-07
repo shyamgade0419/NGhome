@@ -132,6 +132,34 @@ describe('PushService.sendToUsers', () => {
       expect(out.problems[0]).toContain('InvalidCredentials');
     });
 
+    it('reports what Apple said afterwards: Expo accepts the message, the receipt tells whether Apple took it', async () => {
+      jest.useFakeTimers();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ status: 'ok', id: 'ticket-1' }] }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { 'ticket-1': { status: 'error', message: 'APNs rejected it', details: { error: 'InvalidCredentials' } } } }) }) as any;
+      const service = new PushService(makePrisma([{ token: 'ExponentPushToken[a]', userId: 'user-1' }]));
+      const pending = service.sendTest('user-1');
+      await jest.advanceTimersByTimeAsync(7000);
+      const out = await pending;
+      jest.useRealTimers();
+      expect(out.accepted).toBe(1);
+      expect(out.problems[0]).toContain('InvalidCredentials');
+      expect((global.fetch as jest.Mock).mock.calls[1][0]).toContain('getReceipts');
+    });
+
+    it('stays quiet when the receipt says delivered', async () => {
+      jest.useFakeTimers();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ status: 'ok', id: 'ticket-1' }] }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { 'ticket-1': { status: 'ok' } } }) }) as any;
+      const service = new PushService(makePrisma([{ token: 'ExponentPushToken[a]', userId: 'user-1' }]));
+      const pending = service.sendTest('user-1');
+      await jest.advanceTimersByTimeAsync(7000);
+      const out = await pending;
+      jest.useRealTimers();
+      expect(out).toEqual({ devices: 1, accepted: 1, problems: [] });
+    });
+
     it('reports an unreachable push service instead of throwing', async () => {
       global.fetch = jest.fn().mockRejectedValue(new Error('network down')) as any;
       const service = new PushService(makePrisma([{ token: 'ExponentPushToken[a]', userId: 'user-1' }]));

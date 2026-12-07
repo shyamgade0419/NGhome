@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
+/** Expo hands Apple's and Google's verdict over a few seconds after accepting a message. */
+const RECEIPT_WAIT_MS = 6000;
 // Expo's push API caps a single request at 100 messages.
 const BATCH_SIZE = 100;
 /** The Android notification channel the phone app registers with a sound and a heads-up banner. */
@@ -9,6 +12,7 @@ export const ANDROID_ALERT_CHANNEL = 'alerts';
 
 interface ExpoPushResult {
   status: 'ok' | 'error';
+  id?: string;
   message?: string;
   details?: { error?: string };
 }
@@ -74,9 +78,37 @@ export class PushService {
    */
   async sendTest(userId: string): Promise<{ devices: number; accepted: number; problems: string[] }> {
     try {
-      return await this.deliver([userId], 'Test alert', 'If you can hear this, alerts from NG Home are working.', { type: 'TEST' });
+      const { ticketIds, ...outcome } = await this.deliver([userId], 'Test alert', 'If you can hear this, alerts from NG Home are working.', { type: 'TEST' });
+      // Expo says "accepted" as soon as it has the message. Whether Apple or Google then took it is only told in the
+      // receipt a few seconds later, and that is where a wrong or missing push key shows up.
+      if (ticketIds.length > 0) {
+        await new Promise((r) => setTimeout(r, RECEIPT_WAIT_MS));
+        outcome.problems.push(...(await this.receiptProblems(ticketIds)));
+      }
+      return outcome;
     } catch (err) {
       return { devices: 0, accepted: 0, problems: [`The push service could not be reached: ${err}`] };
+    }
+  }
+
+  /** Asks Expo what Apple and Google did with accepted messages. Returns one line per failure; empty when all went. */
+  private async receiptProblems(ticketIds: string[]): Promise<string[]> {
+    try {
+      const res = await fetch(EXPO_RECEIPTS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ ids: ticketIds }),
+      });
+      if (!res.ok) return [`The delivery check answered HTTP ${res.status}.`];
+      const json = (await res.json()) as { data?: Record<string, ExpoPushResult> };
+      const receipts = Object.values(json.data ?? {});
+      const found = receipts.filter((r) => r.status === 'error');
+      if (found.length === 0 && receipts.length < ticketIds.length) {
+        return ['Expo had not finished delivering yet. Wait a minute and check the phone again.'];
+      }
+      return found.map((r) => `${r.details?.error ?? 'unknown'}${r.message ? ` — ${r.message}` : ''}`);
+    } catch (err) {
+      return [`Could not check delivery: ${err}`];
     }
   }
 
@@ -85,9 +117,9 @@ export class PushService {
     title: string,
     body: string,
     data?: Record<string, unknown>,
-  ): Promise<{ devices: number; accepted: number; problems: string[] }> {
+  ): Promise<{ devices: number; accepted: number; problems: string[]; ticketIds: string[] }> {
     const tokens = await this.prisma.pushToken.findMany({ where: { userId: { in: userIds } } });
-    const outcome = { devices: tokens.length, accepted: 0, problems: [] as string[] };
+    const outcome = { devices: tokens.length, accepted: 0, problems: [] as string[], ticketIds: [] as string[] };
     if (tokens.length === 0) return outcome;
 
     const messages = tokens.map((t) => ({
@@ -123,6 +155,7 @@ export class PushService {
       (json.data ?? []).forEach((result, idx) => {
         if (result.status === 'ok') {
           outcome.accepted += 1;
+          if (result.id) outcome.ticketIds.push(result.id);
           return;
         }
         // Anything other than "accepted" is worth seeing in the server log: a missing Firebase key on the
