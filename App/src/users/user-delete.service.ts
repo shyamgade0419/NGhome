@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AuditAction, Prisma } from '@prisma/client';
+import * as argon2 from 'argon2';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -184,6 +186,87 @@ export class UserDeleteService {
 
   preview(userId: string, actorId: string, scope?: DeleteScope): Promise<UserDeletionPreview> {
     return this.assess(this.prisma, userId, actorId, scope);
+  }
+
+  /**
+   * A person deleting their OWN account from the app (App Store guideline 5.1.1(v), and the data-deletion page).
+   *
+   * Unlike deleteUser this never refuses because of society records. The payments, bills and posts a person made belong
+   * to the society's books, so they stay, but they point at an anonymous "Deleted user": the name, email, phone and
+   * password are erased, every sign-in and phone registration is revoked, they leave their society, and their messages
+   * and notifications are removed. The email and phone become free for a new sign-up.
+   *
+   * The password is asked again here so a stolen, still-signed-in phone cannot erase the account. The one thing that
+   * stops it is being the only admin of a live society, who has to hand over the society first.
+   */
+  async deleteOwnAccount(userId: string, password: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: {
+        id: true, email: true, passwordHash: true, isPlatformAdmin: true,
+        memberships: { select: { role: true, status: true, societyId: true, society: { select: { name: true, displayName: true, deletedAt: true } } } },
+      },
+    });
+    if (!user) throw new NotFoundException('Account not found');
+
+    if (!(await argon2.verify(user.passwordHash, password ?? ''))) {
+      throw new BadRequestException('That password is not correct, so nothing was deleted.');
+    }
+    if (user.isPlatformAdmin) {
+      throw new BadRequestException('A platform admin account cannot be deleted from the app. Contact NovaGade support.');
+    }
+
+    for (const m of user.memberships) {
+      if (m.status !== 'ACTIVE' || m.role !== 'SOCIETY_ADMIN' || m.society.deletedAt) continue;
+      const others = await this.prisma.societyMembership.count({
+        where: { societyId: m.societyId, role: 'SOCIETY_ADMIN', status: 'ACTIVE', userId: { not: userId } },
+      });
+      if (others === 0) {
+        const name = m.society.displayName ?? m.society.name;
+        throw new ConflictException(`You are the only admin of ${name}. Make someone else an admin first, then delete your account.`);
+      }
+    }
+
+    const scrubbedHash = await argon2.hash(randomBytes(32).toString('hex'));
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.refreshToken.deleteMany({ where: { userId } });
+        await tx.pushToken.deleteMany({ where: { userId } });
+        await tx.passwordResetToken.deleteMany({ where: { userId } });
+        await tx.conversationParticipant.deleteMany({ where: { userId } });
+        await tx.societyMembership.deleteMany({ where: { userId } });
+        await tx.notificationRecord.deleteMany({ where: { userId } });
+        await tx.directMessage.deleteMany({ where: { senderId: userId } });
+        await tx.maintenanceRequest.updateMany({ where: { assignedToId: userId }, data: { assignedToId: null } });
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            email: `deleted-${userId}@deleted.invalid`,
+            phone: null,
+            firstName: 'Deleted',
+            lastName: 'user',
+            passwordHash: scrubbedHash,
+            isActive: false,
+            emailVerified: false,
+            phoneVerified: false,
+            deletedAt: new Date(),
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            societyId: null,
+            actorId: userId,
+            action: AuditAction.USER_DELETED,
+            entityType: 'User',
+            entityId: userId,
+            oldValues: { email: maskedEmail(user.email) } as unknown as Prisma.InputJsonValue,
+            newValues: { action: 'ACCOUNT_DELETED_BY_OWNER' } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        return { id: userId };
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
   }
 
   async deleteUser(userId: string, confirmEmail: string, actorId: string, scope?: DeleteScope) {

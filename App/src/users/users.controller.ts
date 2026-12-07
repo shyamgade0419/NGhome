@@ -8,6 +8,7 @@ import { Throttle } from '@nestjs/throttler';
 import { UsersService } from './users.service';
 import { UserDeleteService } from './user-delete.service';
 import { DeleteUserDto } from './dto/delete-user.dto';
+import { DeleteOwnAccountDto } from './dto/delete-own-account.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { AddMemberDto } from './dto/add-member.dto';
 import { AssignFlatDto } from './dto/assign-flat.dto';
@@ -129,6 +130,17 @@ export class UsersController {
   @ApiOperation({ summary: 'People removed from this society whose accounts still exist' })
   async listRemoved(@SocietyId() societyId: string) {
     return this.usersService.listRemovedMembers(societyId);
+  }
+
+  // Any signed-in person, for their own account only (the id comes from the token, never the request). POST because
+  // the password travels in the body. Throttled hard: it asks for the password.
+  @Post('me/delete')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Delete my own account: personal details are erased, the society keeps its records (cannot be undone)' })
+  async deleteMyAccount(@CurrentUser() user: AuthenticatedUser, @Body() dto: DeleteOwnAccountDto) {
+    await this.userDelete.deleteOwnAccount(user.id, dto.password);
+    return { message: 'Your account has been deleted.' };
   }
 
   @Get('society/:userId/deletion-preview')
