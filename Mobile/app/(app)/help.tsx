@@ -543,7 +543,7 @@ export default function HelpScreen() {
           </View>
           <TouchableOpacity
             style={styles.supportBtn}
-            onPress={() => Linking.openURL('https://www.novagade.in/help')}
+            onPress={() => Linking.openURL('https://novagade.in/help')}
             accessibilityLabel="Open the complete user guide on the website"
           >
             <Text style={styles.supportBtnText}>Open</Text>

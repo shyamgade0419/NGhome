@@ -83,4 +83,9 @@ export const authApi = {
   changePassword: async (currentPassword: string, newPassword: string) => {
     await apiClient.post('/auth/change-password', { currentPassword, newPassword });
   },
+
+  /** Deletes the signed-in person's own account. The password is checked again on the server. */
+  deleteMyAccount: async (password: string) => {
+    await apiClient.post('/users/me/delete', { password });
+  },
 };

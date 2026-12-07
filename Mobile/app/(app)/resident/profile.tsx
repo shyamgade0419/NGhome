@@ -22,11 +22,13 @@ import { SupportLink } from '@/components/ui/SupportLink';
 import { LookPicker } from '@/components/settings/LookPicker';
 import { colors, spacing, typography, radius } from '@/theme';
 import { SheetHeader } from '@/components/ui/SheetHeader';
+import { DeleteMyAccountSheet } from '@/components/settings/DeleteMyAccountSheet';
 
 export default function ResidentProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -176,6 +178,13 @@ export default function ResidentProfileScreen() {
           fullWidth
         />
 
+        <Button
+          label="Delete my account"
+          onPress={() => setShowDelete(true)}
+          variant="ghost"
+          fullWidth
+        />
+
         <Text style={styles.version}>NG Home · Powered by NovaGade</Text>
       </ScrollView>
 
@@ -226,6 +235,8 @@ export default function ResidentProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      <DeleteMyAccountSheet visible={showDelete} onClose={() => setShowDelete(false)} />
     </SafeAreaView>
   );
 }

@@ -18,11 +18,13 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SupportLink } from '@/components/ui/SupportLink';
 import { LookPicker } from '@/components/settings/LookPicker';
+import { DeleteMyAccountSheet } from '@/components/settings/DeleteMyAccountSheet';
 import { colors, spacing, typography } from '@/theme';
 
 export default function AdminProfileScreen() {
   const { user, logout } = useAuth();
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -114,6 +116,12 @@ export default function AdminProfileScreen() {
             onPress={handleLogout}
             fullWidth
           />
+          <Button
+            label="Delete my account"
+            variant="ghost"
+            onPress={() => setShowDelete(true)}
+            fullWidth
+          />
         </Card>
       </ScrollView>
 
@@ -170,6 +178,8 @@ export default function AdminProfileScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      <DeleteMyAccountSheet visible={showDelete} onClose={() => setShowDelete(false)} />
     </SafeAreaView>
   );
 }
