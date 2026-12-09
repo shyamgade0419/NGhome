@@ -2,7 +2,7 @@
   "expo": {
     "name": "NG Home",
     "slug": "nghome",
-    "version": "1.3.32",
+    "version": "1.3.33",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "nghome",
@@ -19,7 +19,7 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "in.novagade.nghome",
-      "buildNumber": "3"
+      "buildNumber": "5"
     },
     "android": {
       "adaptiveIcon": {
@@ -27,7 +27,7 @@
         "backgroundColor": "#0D2147"
       },
       "package": "in.novagade.nghome",
-      "versionCode": 46,
+      "versionCode": 47,
       "permissions": [
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.POST_NOTIFICATIONS",
