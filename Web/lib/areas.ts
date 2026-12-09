@@ -19,6 +19,7 @@ export interface Area {
  */
 const AREAS: ReadonlyArray<readonly [string, Area]> = [
   ['/billing/statement', { tone: 'teal', icon: LayoutList }],
+  ['/billing/report', { tone: 'violet', icon: FileText }],
   ['/billing/opening', { tone: 'blue', icon: BookOpen }],
   ['/billing/discounts', { tone: 'blue', icon: BadgePercent }],
   ['/billing/advances', { tone: 'blue', icon: PiggyBank }],

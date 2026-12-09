@@ -40,6 +40,7 @@ const formatCurrency = inrCompact;
 const QUICK_ACTIONS: readonly ActionItem[] = [
   { label: 'Billing', icon: 'receipt-outline', tone: 'blue', route: '/(app)/admin/maintenance' },
   { label: 'Sheet', icon: 'grid-outline', tone: 'teal', route: '/(app)/maintenance-sheet' },
+  { label: 'Report', icon: 'document-text-outline', tone: 'violet', route: '/(app)/monthly-report' },
   { label: 'Verify', icon: 'checkmark-circle-outline', tone: 'green', route: '/(app)/admin/payments' },
   { label: 'Expense', icon: 'add-circle-outline', tone: 'coral', route: '/(app)/admin/expenses' },
   { label: 'Helpdesk', icon: 'construct-outline', tone: 'amber', route: '/(app)/admin/helpdesk' },

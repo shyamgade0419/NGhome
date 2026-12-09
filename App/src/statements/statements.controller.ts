@@ -47,6 +47,16 @@ export class StatementsController {
     return this.statementsService.findAll(societyId, user.currentRole === 'RESIDENT');
   }
 
+  @Get('period/:periodId/report')
+  @ApiOperation({ summary: "The monthly report of a closed month: collection, expenses item by item, balances on the closing day" })
+  monthlyReport(
+    @SocietyId() societyId: string,
+    @Param('periodId') periodId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.statementsService.monthlyReport(societyId, periodId, user.currentRole === 'RESIDENT');
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get statement by ID' })
   findOne(

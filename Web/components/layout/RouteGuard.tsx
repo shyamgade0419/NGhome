@@ -40,6 +40,7 @@ function isAdminOnlyPath(pathname: string): boolean {
   // Resident-accessible billing paths
   if (pathname === '/billing/my' || pathname.startsWith('/billing/my/')) return false;
   if (pathname === '/billing/statement' || pathname.startsWith('/billing/statement/')) return false;
+  if (pathname === '/billing/report' || pathname.startsWith('/billing/report/')) return false;
   return ADMIN_ONLY_PREFIXES.some(
     (p) => pathname === p || pathname.startsWith(p + '/'),
   );

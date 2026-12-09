@@ -20,6 +20,7 @@ export default function AppLayout() {
       <Stack.Screen name="resident" />
       <Stack.Screen name="help" />
       <Stack.Screen name="maintenance-sheet" />
+      <Stack.Screen name="monthly-report" />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="documents" />
       <Stack.Screen name="my-bills" />

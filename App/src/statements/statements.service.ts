@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { isMonthlyReport, residentView, saveMonthlyReport, type MonthlyReport } from './monthly-report';
 
 @Injectable()
 export class StatementsService {
@@ -72,6 +73,24 @@ export class StatementsService {
       where: { id: statementId },
       data: { isPublished: true, publishedAt: new Date(), publishedById },
     });
+  }
+
+  /**
+   * The monthly report of a closed month. It is written down when the month is closed; a month closed before reports existed
+   * gets its report the first time it is asked for (with that day's balances, which the report says). A month that is not
+   * closed has none, for anyone.
+   */
+  async monthlyReport(societyId: string, periodId: string, forResident: boolean): Promise<MonthlyReport> {
+    const period = await this.prisma.billingPeriod.findFirst({ where: { id: periodId, societyId, kind: 'REGULAR' } });
+    if (!period) throw new NotFoundException('Billing period not found');
+    if (period.status !== 'CLOSED') {
+      throw new BadRequestException('The monthly report is available once the month is closed.');
+    }
+    const stored = await this.prisma.monthlyStatement.findUnique({ where: { billingPeriodId: periodId }, select: { content: true } });
+    const report = isMonthlyReport(stored?.content)
+      ? stored.content
+      : await saveMonthlyReport(this.prisma, societyId, period, period.closedById);
+    return forResident ? residentView(report) : report;
   }
 
   async findAll(societyId: string, forResident = false) {

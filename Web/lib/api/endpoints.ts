@@ -1036,3 +1036,8 @@ export const staffAttendanceApi = {
   employeeMonth: (id: string, month: string): Promise<{ data: { employee: { id: string; name: string; designation: string }; month: string; summary: Omit<SummaryRow, 'employeeId' | 'name' | 'designation'>; days: MonthDay[] } }> =>
     api.get(`/staff-attendance/employee/${id}`, { params: { month } }),
 };
+
+// Monthly report of a closed month: collection, expenses item by item, balances on the closing day.
+export const statementsApi = {
+  monthlyReport: (periodId: string) => api.get(`/statements/period/${periodId}/report`),
+};

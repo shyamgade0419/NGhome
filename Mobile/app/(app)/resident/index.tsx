@@ -35,6 +35,7 @@ import { toNum, inr } from '@/utils/format';
 
 const QUICK_LINKS: readonly ActionItem[] = [
   { label: 'Maint. Sheet', icon: 'grid-outline', tone: 'teal', route: '/(app)/maintenance-sheet' },
+  { label: 'Month Report', icon: 'document-text-outline', tone: 'violet', route: '/(app)/monthly-report' },
   { label: 'Docs', icon: 'folder-open-outline', tone: 'blue', route: '/(app)/documents' },
   { label: 'Finances', icon: 'pie-chart-outline', tone: 'green', route: '/(app)/resident/finances' },
   { label: 'Reports', icon: 'bar-chart-outline', tone: 'teal', route: '/(app)/resident/reports' },

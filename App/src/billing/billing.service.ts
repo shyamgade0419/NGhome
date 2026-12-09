@@ -1,8 +1,10 @@
 import { lateFeeVars } from './late-fee-note';
+import { saveMonthlyReport } from '../statements/monthly-report';
 import { waterCostSummaryOf, meterView } from '../water/water-cost-summary';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
   Injectable,
+  Logger,
   Optional,
   NotFoundException,
   BadRequestException,
@@ -37,6 +39,8 @@ function asCandidate(c: { firstName: string; lastName: string; phone: string; re
 
 @Injectable()
 export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly calculator: BillingCalculatorService,
@@ -444,7 +448,7 @@ export class BillingService {
       throw new BadRequestException('Period must be PUBLISHED, PARTIALLY_PAID, or PAID to close');
     }
 
-    return this.prisma.billingPeriod.update({
+    const closed = await this.prisma.billingPeriod.update({
       where: { id: periodId },
       data: {
         status: BillingPeriodStatus.CLOSED,
@@ -452,6 +456,14 @@ export class BillingService {
         closedById,
       },
     });
+    // Write down the month's report (collection, expenses, balances of this day) so residents can read it. A failure here
+    // must not undo the close: the report is made from the same figures the first time anyone asks for it.
+    try {
+      await saveMonthlyReport(this.prisma, societyId, closed, closedById);
+    } catch (e) {
+      this.logger.error(`Monthly report for period ${periodId} was not saved: ${e instanceof Error ? e.message : e}`);
+    }
+    return closed;
   }
 
   /** Returns published periods only — used by the resident-accessible statement page. */
