@@ -2,9 +2,11 @@ import React from 'react';
 import { Stack, Redirect } from 'expo-router';
 import { useAuthContext } from '@/auth/AuthContext';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { useOpenTappedNotification } from '@/notifications/openTapped';
 
 export default function AppLayout() {
   const { isAuthenticated, isLoading, needsSocietySelection } = useAuthContext();
+  useOpenTappedNotification(!isLoading && isAuthenticated);
 
   if (isLoading) return <LoadingState fullscreen message="Loading your society..." />;
 

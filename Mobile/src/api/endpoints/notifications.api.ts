@@ -5,6 +5,7 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
+  type?: string;
   isRead: boolean;
   createdAt: string;
   sentByName?: string | null;
@@ -42,6 +43,7 @@ function toNotification(row: NotificationRecordRow): Notification {
     id: row.id,
     title: row.notification?.title ?? 'Notification',
     message: row.notification?.body ?? '',
+    type: row.notification?.type,
     isRead: row.status === 'READ' || row.readAt != null,
     createdAt: row.createdAt,
     sentByName: null,

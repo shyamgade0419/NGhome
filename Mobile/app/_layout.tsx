@@ -7,7 +7,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
-import * as Notifications from 'expo-notifications';
 import { AuthProvider } from '@/auth/AuthContext';
 import { BackHandler, Platform, StyleSheet } from 'react-native';
 
@@ -68,38 +67,6 @@ export default function RootLayout() {
         return true;
       }
       return false; // nothing left to go back to — let Android exit the app as normal
-    });
-    return () => sub.remove();
-  }, []);
-
-  // Tapping a push notification (app backgrounded or fully closed) should
-  // land on the notification the person actually tapped, not just
-  // whatever screen happened to be open before. expo-router's navigation
-  // isn't necessarily mounted yet the instant this fires on a cold start,
-  // so this only ever pushes forward from wherever restoreSession/login
-  // eventually lands — never a hard replace that could fight the auth
-  // redirect logic in (app)/_layout.tsx.
-  useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      void queryClient.invalidateQueries(); // opened from a push: show what it is about, not what was loaded before
-      const type = (response.notification.request.content.data as { type?: unknown } | undefined)?.type;
-      // A visitor at the gate needs an answer now: go straight to the right screen for this person.
-      // Anything else lands on the notification list, as before.
-      if (type === 'VISITOR_REQUEST' || type === 'VISITOR_ARRIVED' || type === 'VISITOR_OVERRIDE') {
-        router.push('/(app)/visitors' as any);
-      } else if (type === 'HELPER_ARRIVED' || type === 'HELPER_SUSPENDED') {
-        router.push('/(app)/household-help' as any);
-      } else if (type === 'PARKING_ALLOCATED' || type === 'PARKING_RELEASED' || type === 'VEHICLE_REMOVED') {
-        router.push('/(app)/vehicles' as any);
-      } else if (type === 'UTILITY_REMINDER') {
-        router.push('/(app)/electricity' as any);
-      } else if (type === 'PARCEL_RECEIVED') {
-        router.push('/(app)/deliveries' as any);
-      } else if (type === 'VISITOR_DECISION') {
-        router.push('/(app)/guard' as any);
-      } else {
-        router.push('/(app)/notifications' as any);
-      }
     });
     return () => sub.remove();
   }, []);

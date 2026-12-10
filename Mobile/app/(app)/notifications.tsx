@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from '@/components/layout/GlassSafeArea';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi, Notification } from '@/api/endpoints/notifications.api';
 import { ScreenHeader } from '@/components/layout/ScreenHeader';
@@ -33,6 +34,7 @@ function timeAgo(iso: string): string {
 
 function NotifRow({ item }: { item: Notification }) {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
 
   const markRead = useMutation({
     mutationFn: () => notificationsApi.markRead(item.id),
@@ -43,6 +45,7 @@ function NotifRow({ item }: { item: Notification }) {
   });
 
   const handlePress = () => {
+    setOpen((o) => !o);
     if (!item.isRead) markRead.mutate();
   };
 
@@ -57,14 +60,19 @@ function NotifRow({ item }: { item: Notification }) {
 
       <View style={styles.rowContent}>
         <View style={styles.rowTop}>
-          <Text style={[styles.title, !item.isRead && styles.titleUnread]} numberOfLines={1}>
+          <Text style={[styles.title, !item.isRead && styles.titleUnread]} numberOfLines={open ? undefined : 1}>
             {item.title}
           </Text>
           <Text style={styles.time}>{timeAgo(item.createdAt)}</Text>
         </View>
-        <Text style={styles.message} numberOfLines={3}>
+        <Text style={styles.message} numberOfLines={open ? undefined : 3}>
           {item.message}
         </Text>
+        {open && item.type === 'ANNOUNCEMENT' && (
+          <Text style={styles.link} onPress={() => router.push('/(app)/resident/announcements')}>
+            Read the full announcement
+          </Text>
+        )}
         {item.sentByName && (
           <Text style={styles.sender}>
             <Ionicons name="person-outline" size={11} color={colors.textTertiary} /> {item.sentByName}
@@ -187,6 +195,7 @@ const styles = StyleSheet.create({
   titleUnread: { color: colors.text, fontWeight: '600' },
   time: { ...typography.labelSmall, color: colors.textTertiary, flexShrink: 0 },
   message: { ...typography.bodySmall, color: colors.textSecondary, lineHeight: 18 },
+  link: { ...typography.bodySmall, color: colors.primary, fontWeight: '600', marginTop: 4 },
   sender: { ...typography.labelSmall, color: colors.textTertiary, marginTop: 2 },
 });
 
