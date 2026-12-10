@@ -1,3 +1,4 @@
+import { addressLine, letterheadDocument, periodLine } from '@/utils/letterhead';
 import { buildMonthlyReportHtml, monthlyReportFileName, rupees, shortDay, MonthlyReport } from '@/utils/monthlyReport';
 
 const report: MonthlyReport = {
@@ -19,9 +20,20 @@ describe('monthly report', () => {
     expect(shortDay('2026-11-10')).toBe('10 Nov');
   });
   it('puts collection, items and every balance in the PDF, escaping text', () => {
-    const html = buildMonthlyReportHtml(report, 'Green <Acres>');
-    for (const s of ['Green &lt;Acres&gt;', '₹85,000', 'Electricity', 'Lift &lt;power&gt; — BESCOM', 'Corpus', '₹1,50,000', 'Regular maintenance', 'Ganesh Fund', '₹20,000', '₹2,55,000']) {
+    const html = buildMonthlyReportHtml(report, { name: 'Green <Acres>', address: 'Plot 1', city: 'Hyderabad', pincode: '500084', phone: '98765 43210' });
+    for (const s of ['Green &lt;Acres&gt;', 'Plot 1, Hyderabad – 500084', 'Association contact: 98765 43210', 'For the period 1 November 2026 to 30 November 2026', 'NG Home - https://www.novagade.in', '₹85,000', 'Electricity', 'Lift &lt;power&gt; — BESCOM', 'Corpus', '₹1,50,000', 'Regular maintenance', 'Ganesh Fund', '₹20,000', '₹2,55,000']) {
       expect(html).toContain(s);
     }
+  });
+});
+
+describe('letterhead', () => {
+  it('covers the whole month, February included', () => {
+    expect(periodLine(2028, 2)).toBe('For the period 1 February 2028 to 29 February 2028');
+  });
+  it('leaves out what Settings does not have', () => {
+    expect(addressLine({ city: 'Hyderabad' })).toBe('Hyderabad');
+    expect(addressLine({})).toBe('');
+    expect(letterheadDocument({ society: { name: 'A' }, title: 'T', period: '', body: '' })).not.toContain('Association contact');
   });
 });

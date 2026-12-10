@@ -9,7 +9,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from '@/components/layout/GlassSafeArea';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { societiesApi } from '@/api/endpoints/societies.api';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -34,6 +35,7 @@ const Row = ({ label, value, strong, sub }: { label: string; value: string; stro
 export default function MonthlyReportScreen() {
   const { user } = useAuth();
   const branding = useBranding();
+  const qc = useQueryClient();
   const isAdmin = user?.currentRole === 'SOCIETY_ADMIN' || user?.currentRole === 'SOCIETY_ACCOUNTANT';
   const [picked, setPicked] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -62,7 +64,11 @@ export default function MonthlyReportScreen() {
     if (!report) return;
     setExporting(true);
     try {
-      const html = buildMonthlyReportHtml(report, branding.appName ?? 'Society');
+      // The letterhead is whatever Society Settings says right now.
+      const society = await qc
+        .fetchQuery({ queryKey: ['letterhead-society'], queryFn: societiesApi.getMySociety, staleTime: 0 })
+        .catch(() => null);
+      const html = buildMonthlyReportHtml(report, society ?? { name: branding.appName });
       const printed = await Print.printToFileAsync({ html });
       let uri = printed.uri;
       try {

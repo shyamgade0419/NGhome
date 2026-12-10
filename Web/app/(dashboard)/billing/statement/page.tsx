@@ -11,6 +11,8 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate, cn } from '@/lib/utils';
+import { PrintLetterhead } from '@/components/pdf/Letterhead';
+import { periodLine, sheetFileTitle } from '@/lib/monthlyReport';
 
 const MONTH_NAMES = [
   '', 'January', 'February', 'March', 'April', 'May', 'June',
@@ -122,6 +124,7 @@ export default function MaintenanceStatementPage() {
         subtitle="Society-wide monthly maintenance statement"
       />
       <PageContainer className="space-y-6">
+        <PrintLetterhead title="Monthly Maintenance Sheet" period={period ? periodLine(period.periodYear, period.periodMonth) : ''} />
         {periodsLoading ? (
           <PageSpinner />
         ) : periods.length === 0 ? (
@@ -170,7 +173,7 @@ export default function MaintenanceStatementPage() {
 
             {/* What the month's water cost was made of — saved when the readings were entered */}
             {statementRaw?.waterCostSummary && (
-              <Card padding="lg">
+              <Card padding="lg" className="print:border-0 print:p-0 print:shadow-none">
                 <p className="text-xs uppercase tracking-wide text-slate-500">Water cost this month</p>
                 <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
                   <div className="flex justify-between"><dt className="text-slate-600">Municipal water bill</dt><dd className="tabular-nums">{formatCurrency(statementRaw.waterCostSummary.municipalWaterBill)}</dd></div>
@@ -187,9 +190,9 @@ export default function MaintenanceStatementPage() {
             {/* Statement table */}
             {statementLoading && <PageSpinner />}
             {!statementLoading && statements.length > 0 && (
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden print:overflow-visible print:border-0">
                 {/* Table header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                <div className="no-print flex items-center justify-between px-4 py-3 border-b border-slate-100">
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900">
                       {period
@@ -201,7 +204,13 @@ export default function MaintenanceStatementPage() {
                     )}
                   </div>
                   <button
-                    onClick={() => window.print()}
+                    onClick={() => {
+                      // The browser offers the page title as the PDF's name.
+                      const previous = document.title;
+                      if (period) document.title = sheetFileTitle(`${MONTH_NAMES[period.periodMonth]} ${period.periodYear}`);
+                      window.print();
+                      setTimeout(() => { document.title = previous; }, 1000);
+                    }}
                     className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
                   >
                     <Printer size={13} /> Print / PDF
@@ -215,7 +224,7 @@ export default function MaintenanceStatementPage() {
                   </div>
                 )}
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto print:overflow-visible">
                   <table className="min-w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50">
@@ -418,12 +427,14 @@ export default function MaintenanceStatementPage() {
                         </td>
                         <td colSpan={isAdmin ? 3 : 2} />
                       </tr>
+                      {/* Keeps rows clear of the footer printed at the bottom of every page. */}
+                      <tr className="hidden print:table-row"><td colSpan={99} className="h-8 border-0 bg-white" /></tr>
                     </tfoot>
                   </table>
                 </div>
 
                 {/* Legend */}
-                <div className="px-4 py-3 border-t border-slate-100 bg-slate-50">
+                <div className="no-print px-4 py-3 border-t border-slate-100 bg-slate-50">
                   <p className="text-[11px] text-slate-400 leading-relaxed">
                     <strong>Total Payable</strong> = Maintenance + Water − Discount + Late Fee + Arrears (unpaid from prior months).
                     Paid flats are greyed out.

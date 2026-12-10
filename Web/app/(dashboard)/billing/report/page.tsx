@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Printer } from 'lucide-react';
-import { billingApi, statementsApi, societyApi } from '@/lib/api/endpoints';
+import { billingApi, statementsApi } from '@/lib/api/endpoints';
+import { PrintLetterhead } from '@/components/pdf/Letterhead';
 import { Header } from '@/components/layout/Header';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { formatCurrency, cn } from '@/lib/utils';
-import { reportFileTitle, shortDay, longDay } from '@/lib/monthlyReport';
+import { reportFileTitle, shortDay, longDay, periodLine } from '@/lib/monthlyReport';
 
 const MONTH_NAMES = [
   '', 'January', 'February', 'March', 'April', 'May', 'June',
@@ -40,10 +41,6 @@ export default function MonthlyReportPage() {
     queryFn: () => statementsApi.monthlyReport(activeId!).then((r: any) => r.data?.data ?? r.data ?? r),
     enabled: !!activeId,
   });
-  const { data: society } = useQuery({
-    queryKey: ['my-society-name'],
-    queryFn: () => societyApi.getMySociety().then((r: any) => r.data?.data ?? r.data ?? r),
-  });
 
   // The browser suggests the page title as the PDF's file name, so give it the month and the time.
   function printPdf() {
@@ -65,6 +62,7 @@ export default function MonthlyReportPage() {
       `}</style>
       <Header title="Monthly Report" subtitle="Collection, expenses and balances of a closed month" />
       <PageContainer className="space-y-6">
+        <PrintLetterhead title="Monthly Maintenance Report" period={report ? periodLine(report.period.year, report.period.month) : ''} />
         {periodsLoading ? (
           <PageSpinner />
         ) : closed.length === 0 ? (
@@ -102,10 +100,10 @@ export default function MonthlyReportPage() {
             ) : isError || !report || !b ? (
               <p className="text-sm text-slate-500">Couldn&apos;t load this report.</p>
             ) : (
-              <Card className="mx-auto max-w-2xl space-y-5 p-6">
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900">{society?.name ?? 'Society'}</h2>
-                  <p className="text-sm text-slate-500">Monthly report — {report.period.title}</p>
+              <Card className="mx-auto max-w-2xl space-y-5 p-6 print:max-w-none print:border-0 print:p-0 print:pb-8 print:shadow-none">
+                <div className="print:hidden">
+                  <h2 className="text-xl font-bold text-slate-900">Monthly report</h2>
+                  <p className="text-sm text-slate-500">{report.period.title}</p>
                 </div>
 
                 <section>
@@ -134,7 +132,7 @@ export default function MonthlyReportPage() {
 
                 <section>
                   <h3 className="mb-1 border-b-2 border-slate-800 pb-1 text-sm font-semibold uppercase tracking-wide text-slate-700">Account balance as of {longDay(b.asOf)}</h3>
-                  <Line label="Corpus" value={formatCurrency(b.corpus)} />
+                  <Line label="Corpus fund" value={formatCurrency(b.corpus)} />
                   <Line label="Regular maintenance" value={formatCurrency(b.regular)} />
                   {b.funds.map((f: any) => <Line key={f.name} label={f.name} value={formatCurrency(f.balance)} />)}
                   <div className="border-t-2 border-slate-800 pt-1">

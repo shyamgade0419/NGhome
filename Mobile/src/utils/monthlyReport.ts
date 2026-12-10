@@ -11,6 +11,8 @@ export interface MonthlyReport {
   balances: { asOf: string; bankTotal: number; corpus: number; regular: number; funds: ReportFund[]; fundsExceedBank: boolean };
 }
 
+import { escapeHtml as esc, LetterheadSociety, letterheadDocument, periodLine } from './letterhead';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -35,46 +37,46 @@ export function monthlyReportFileName(title: string, now: Date = new Date()): st
   return `Monthly-Report_${month}_${pad(now.getDate())}-${MONTHS[now.getMonth()]}-${now.getFullYear()}_${pad(now.getHours())}${pad(now.getMinutes())}.pdf`;
 }
 
-const esc = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const REPORT_CSS = `
+  h2 { background: #14213D; color: #fff; font-size: 12px; margin: 14px 0 0; padding: 5px 8px; page-break-after: avoid; }
+  table.data { width: 100%; border-collapse: collapse; }
+  table.data td { padding: 4px 8px; border-bottom: 1px solid #ddd; }
+  .r { text-align: right; white-space: nowrap; }
+  tr.c td { background: #eef0f4; font-weight: bold; }
+  tr.i td:first-child { padding-left: 20px; }
+  tr.t td { font-weight: bold; border-top: 2px solid #14213D; }
+  .note { color: #b00; margin-top: 6px; }`;
 
-export function buildMonthlyReportHtml(r: MonthlyReport, societyName: string): string {
+export function buildMonthlyReportHtml(r: MonthlyReport, society: LetterheadSociety): string {
   const b = r.balances;
-  const row = (a: string, v: string, strong = false) =>
-    `<tr${strong ? ' class="t"' : ''}><td>${esc(a)}</td><td class="r">${v}</td></tr>`;
+  const row = (a: string, v: string, cls = '') =>
+    `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(a)}</td><td class="r">${v}</td></tr>`;
   const cats = r.expenses.categories
     .map(
       (c) =>
-        `<tr class="c"><td>${esc(c.name)}</td><td class="r">${rupees(c.total)}</td></tr>` +
+        row(c.name, rupees(c.total), 'c') +
         c.items
-          .map(
-            (i) =>
-              `<tr class="i"><td>${esc(shortDay(i.date))} · ${esc(i.description)}${i.payee ? ` — ${esc(i.payee)}` : ''}</td><td class="r">${rupees(i.amount)}</td></tr>`,
-          )
+          .map((i) => row(`${shortDay(i.date)} · ${i.description}${i.payee ? ` — ${i.payee}` : ''}`, rupees(i.amount), 'i'))
           .join(''),
     )
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-  body{font-family:Helvetica,Arial,sans-serif;color:#1a1a1a;padding:24px;font-size:12px}
-  h1{font-size:20px;margin:0}h2{font-size:14px;margin:20px 0 6px;border-bottom:2px solid #333;padding-bottom:3px}
-  .sub{color:#666;margin:2px 0 0}table{width:100%;border-collapse:collapse}
-  td{padding:4px 2px;border-bottom:1px solid #e5e5e5}.r{text-align:right;white-space:nowrap}
-  .t td{font-weight:bold;border-top:2px solid #333}.c td{font-weight:bold;background:#f3f3f3}.i td{color:#444;padding-left:12px}
-  .note{color:#b00;margin-top:6px}
-  </style></head><body>
-  <h1>${esc(societyName)}</h1>
-  <p class="sub">Monthly report — ${esc(r.period.title)}</p>
-  <h2>Maintenance collected</h2><table>
+  return letterheadDocument({
+    society,
+    title: 'Monthly Maintenance Report',
+    period: periodLine(r.period.year, r.period.month),
+    css: REPORT_CSS,
+    body: `
+  <h2>Maintenance collected</h2><table class="data">
   ${row('Billed', rupees(r.collection.billed))}
-  ${row('Collected', rupees(r.collection.collected), true)}
+  ${row('Collected', rupees(r.collection.collected), 't')}
   ${row('Pending', rupees(r.collection.pending))}
   ${row('Flats paid', `${r.collection.flatsPaid} of ${r.collection.flatsTotal}`)}</table>
-  <h2>Expenses</h2><table>${cats || row('No expenses this month', '')}${row('Total expenses', rupees(r.expenses.total), true)}</table>
-  <h2>Account balance as of ${esc(longDay(b.asOf))}</h2><table>
-  ${row('Corpus', rupees(b.corpus))}
+  <h2>Expenses</h2><table class="data">${cats || row('No expenses this month', '')}${row('Total expenses', rupees(r.expenses.total), 't')}</table>
+  <h2>Account balance as of ${esc(longDay(b.asOf))}</h2><table class="data">
+  ${row('Corpus fund', rupees(b.corpus))}
   ${row('Regular maintenance', rupees(b.regular))}
   ${b.funds.map((f) => row(f.name, rupees(f.balance))).join('')}
-  ${row('Total in the bank', rupees(b.bankTotal), true)}</table>
-  ${b.fundsExceedBank ? '<p class="note">The funds add up to more than the bank holds; the books need a check.</p>' : ''}
-  </body></html>`;
+  ${row('Total in the bank', rupees(b.bankTotal), 't')}</table>
+  ${b.fundsExceedBank ? '<p class="note">The funds add up to more than the bank holds; the books need a check.</p>' : ''}`,
+  });
 }

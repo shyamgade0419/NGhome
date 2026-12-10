@@ -30,6 +30,8 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { maintenanceSheetFileName } from '@/utils/sheetFileName';
+import { LetterheadSociety, letterheadDocument, periodLine } from '@/utils/letterhead';
+import { societiesApi } from '@/api/endpoints/societies.api';
 import apiClient from '@/api/client';
 import { billingApi } from '@/api/endpoints/billing.api';
 import { useAuth, useIsSocietyAdmin } from '@/hooks/useAuth';
@@ -674,10 +676,12 @@ function FlatCard({
  * sheet needs it, and resident name + phone are far more useful for chasing
  * payment.
  */
-function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSummary | null): string {
-  const generated = new Date().toLocaleDateString('en-IN', {
-    day: 'numeric', month: 'long', year: 'numeric',
-  });
+function buildSheetHtml(
+  society: LetterheadSociety,
+  period: string,
+  rows: FlatRow[],
+  costs: WaterCostSummary | null,
+): string {
   const totalCollected = rows.reduce((s, r) => s + (r.isPaid ? toNum(r.totalPayable) : 0), 0);
   const totalPending = rows.reduce((s, r) => s + (r.isPaid ? 0 : toNum(r.totalPayable)), 0);
   const paidCount = rows.filter((r) => r.isPaid).length;
@@ -701,47 +705,33 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSu
       </tr>`)
     .join('');
 
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>
-  @page { size: landscape; margin: 24px 28px; }
-  * { box-sizing: border-box; }
-  body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #1E293B; margin: 0; }
-  .head { display: flex; justify-content: space-between; align-items: flex-end;
-          border-bottom: 3px solid #0D2147; padding-bottom: 10px; margin-bottom: 14px; }
-  .head h1 { font-size: 19px; margin: 0; color: #0D2147; }
-  .head .period { font-size: 13px; color: #4A5568; margin-top: 2px; }
-  .head .gen { font-size: 10px; color: #94A3B8; text-align: right; }
-  .summary { display: flex; gap: 26px; margin-bottom: 14px; }
-  .summary div { font-size: 11px; color: #4A5568; }
-  .summary b { display: block; font-size: 16px; color: #0D2147; }
-  table { width: 100%; border-collapse: collapse; font-size: 10px; }
-  th { text-align: left; background: #0D2147; color: #fff; padding: 7px 6px;
-       font-size: 9px; letter-spacing: .4px; text-transform: uppercase; }
-  th.num, td.num { text-align: right; }
-  td { padding: 6px 6px; border-bottom: 1px solid #E2E8F0; }
-  tr:nth-child(even) td { background: #F8FAFC; }
-  td.flat { font-weight: 700; }
-  td.mono { font-family: 'Courier New', monospace; font-size: 10.5px; }
-  td.total { font-weight: 700; }
-  td.arrears { color: #EF4444; }
-  td.status { font-weight: 700; font-size: 9.5px; letter-spacing: .3px; }
+  return letterheadDocument({
+    society,
+    title: 'Monthly Maintenance Sheet',
+    period,
+    landscape: true,
+    css: `
+  .summary { display: flex; gap: 26px; margin-bottom: 12px; }
+  .summary div { color: #4A5568; }
+  .summary b { display: block; font-size: 15px; color: #14213D; }
+  table.sheet { width: 100%; border-collapse: collapse; font-size: 10px; }
+  .sheet th { text-align: left; background: #14213D; color: #fff; padding: 6px; font-size: 9px; text-transform: uppercase; }
+  .sheet th.num, .sheet td.num { text-align: right; }
+  .sheet td { padding: 5px 6px; border: 1px solid #ddd; }
+  td.flat, td.total { font-weight: 700; }
+  td.arrears { color: #b91c1c; }
+  td.status { font-weight: 700; font-size: 9.5px; }
   td.status.paid { color: #15803D; }
   td.status.pending { color: #92400E; }
-  .costs { font-size: 11px; color: #4A5568; margin-bottom: 10px; }
-  .foot { margin-top: 12px; font-size: 9px; color: #94A3B8; }
-</style></head>
-<body>
-  <div class="head">
-    <div><h1>Maintenance Collection Sheet</h1><div class="period">${periodLabel}</div></div>
-    <div class="gen">Generated ${generated}<br/>NG Home · Powered by NovaGade</div>
-  </div>
+  .costs { color: #4A5568; margin-top: 10px; }
+  .count { margin-top: 6px; font-size: 9px; color: #777; }`,
+    body: `
   <div class="summary">
     <div><b>${paidCount}/${rows.length}</b>Flats Paid</div>
     <div><b style="color:#15803D">${inr(totalCollected)}</b>Collected</div>
     <div><b style="color:#B45309">${inr(totalPending)}</b>Pending</div>
   </div>
-  ${costs ? `<div class="costs">Water cost this month: municipal ${inr(costs.municipalWaterBill)} + tanker ${inr(costs.tankerCost)} + pump power ${inr(costs.electricityWaterCost)} = <b>${inr(costs.totalWaterCost)}</b> over ${reading(costs.totalUnits)} KL (${inr(Math.round(costs.ratePerUnit * 100) / 100)}/KL)</div>` : ''}
-  <table>
+  <table class="sheet">
     <thead><tr>
       <th>Flat</th><th>Resident</th><th>Phone</th>
       <th class="num">Maintenance</th>${hasWater ? '<th class="num">Previous</th><th class="num">Current</th><th class="num">Units</th><th class="num">Water charge</th>' : ''}<th class="num">Arrears</th>
@@ -749,8 +739,9 @@ function buildSheetHtml(periodLabel: string, rows: FlatRow[], costs: WaterCostSu
     </tr></thead>
     <tbody>${body}</tbody>
   </table>
-  <div class="foot">${rows.length} flat${rows.length === 1 ? '' : 's'} · This document is for internal society use.</div>
-</body></html>`;
+  ${costs ? `<div class="costs">Water cost this month: municipal ${inr(costs.municipalWaterBill)} + tanker ${inr(costs.tankerCost)} + pump power ${inr(costs.electricityWaterCost)} = <b>${inr(costs.totalWaterCost)}</b> over ${reading(costs.totalUnits)} KL (${inr(Math.round(costs.ratePerUnit * 100) / 100)}/KL)</div>` : ''}
+  <div class="count">${rows.length} flat${rows.length === 1 ? '' : 's'}</div>`,
+  });
 }
 
 // ── Main screen ───────────────────────────────────────────────────────────────
@@ -840,7 +831,15 @@ export default function MaintenanceSheetScreen() {
     setIsExporting(true);
     try {
       const label = selectedPeriod ? billingPeriodName(selectedPeriod) : 'Maintenance Sheet';
-      const html = buildSheetHtml(label, filtered, waterCosts);
+      // The letterhead is whatever Society Settings says right now.
+      const society = await qc
+        .fetchQuery({ queryKey: ['letterhead-society'], queryFn: societiesApi.getMySociety, staleTime: 0 })
+        .catch(() => null);
+      const range =
+        selectedPeriod && selectedPeriod.kind !== 'OPENING'
+          ? periodLine(selectedPeriod.periodYear, selectedPeriod.periodMonth)
+          : label;
+      const html = buildSheetHtml(society ?? {}, range, filtered, waterCosts);
       // 792x612 is US Letter with width/height swapped — Print.Orientation
       // only takes effect on iOS, so this is what actually forces landscape
       // on Android too.

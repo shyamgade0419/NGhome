@@ -18,3 +18,25 @@ export function reportFileTitle(title: string, now: Date = new Date()): string {
   const month = title.trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Month';
   return `Monthly-Report_${month}_${pad(now.getDate())}-${MONTHS[now.getMonth()]}-${now.getFullYear()}_${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
+
+export const PDF_FOOTER = 'NG Home - https://www.novagade.in';
+const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The whole calendar month: "For the period 1 November 2026 to 30 November 2026". */
+export function periodLine(year: number, month: number): string {
+  const name = LONG_MONTHS[month - 1];
+  if (!name) return '';
+  return `For the period 1 ${name} ${year} to ${new Date(year, month, 0).getDate()} ${name} ${year}`;
+}
+
+/** "Street, City, State – 500084", leaving out whatever Settings does not have. */
+export function addressLine(s: { address?: string | null; city?: string | null; state?: string | null; pincode?: string | null }): string {
+  const place = [s.address, s.city, s.state].map((v) => v?.trim().replace(/,+$/, '')).filter(Boolean).join(', ');
+  const pin = s.pincode?.trim();
+  return pin ? (place ? `${place} – ${pin}` : pin) : place;
+}
+
+/** The Maintenance Sheet's name when printed, like the one the app gives it. */
+export function sheetFileTitle(title: string, now: Date = new Date()): string {
+  return reportFileTitle(title, now).replace(/^Monthly-Report_/, 'Maintenance-Sheet_');
+}
