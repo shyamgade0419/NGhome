@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, AxiosError } from 'axios';
 import Constants from 'expo-constants';
 import { tokenService } from '@/auth/token.service';
+import { deviceHeaders } from '@/utils/device';
 
 export const API_BASE_URL =
   Constants.expoConfig?.extra?.apiBaseUrl ?? 'https://nghome-api.novagade.in/api/v1';
@@ -28,6 +29,7 @@ const apiClient: AxiosInstance = axios.create({
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    ...deviceHeaders(),
   },
 });
 
@@ -105,7 +107,7 @@ apiClient.interceptors.response.use(
       const response = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
         { refreshToken },
-        { timeout: REFRESH_TIMEOUT_MS },
+        { timeout: REFRESH_TIMEOUT_MS, headers: deviceHeaders() },
       );
       const { accessToken, refreshToken: newRefresh } = response.data.data;
 

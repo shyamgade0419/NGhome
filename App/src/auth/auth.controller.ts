@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
+import { deviceLabel } from './device-label';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -60,7 +61,7 @@ export class AuthController {
     return this.authService.login(
       dto,
       req.ip ?? undefined,
-      req.headers['user-agent'] ?? undefined,
+      deviceLabel(req.headers),
     );
   }
 
@@ -81,7 +82,7 @@ export class AuthController {
     return this.authService.registerSociety(
       dto,
       req.ip ?? undefined,
-      req.headers['user-agent'] ?? undefined,
+      deviceLabel(req.headers),
     );
   }
 
@@ -105,7 +106,7 @@ export class AuthController {
     return this.authService.joinSociety(
       dto,
       req.ip ?? undefined,
-      req.headers['user-agent'] ?? undefined,
+      deviceLabel(req.headers),
     );
   }
 
@@ -130,7 +131,7 @@ export class AuthController {
       user.id,
       dto,
       req.ip ?? undefined,
-      req.headers['user-agent'] ?? undefined,
+      deviceLabel(req.headers),
     );
   }
 
@@ -152,7 +153,7 @@ export class AuthController {
     return this.authService.refresh(
       dto,
       req.ip ?? undefined,
-      req.headers['user-agent'] ?? undefined,
+      deviceLabel(req.headers),
     );
   }
 
