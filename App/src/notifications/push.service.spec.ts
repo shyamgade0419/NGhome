@@ -160,6 +160,23 @@ describe('PushService.sendToUsers', () => {
       expect(out).toEqual({ devices: 1, accepted: 1, problems: [] });
     });
 
+    it('forgets an old phone that no longer has the app instead of calling the test a failure', async () => {
+      jest.useFakeTimers();
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ status: 'ok', id: 't1' }, { status: 'ok', id: 't2' }] }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { t1: { status: 'error', details: { error: 'DeviceNotRegistered' } }, t2: { status: 'ok' } } }) }) as any;
+      const prisma = makePrisma([
+        { token: 'ExponentPushToken[old]', userId: 'user-1' },
+        { token: 'ExponentPushToken[new]', userId: 'user-1' },
+      ]);
+      const pending = new PushService(prisma).sendTest('user-1');
+      await jest.advanceTimersByTimeAsync(7000);
+      const out = await pending;
+      jest.useRealTimers();
+      expect(out).toEqual({ devices: 1, accepted: 1, problems: [] });
+      expect((prisma.pushToken as any).deleteMany).toHaveBeenCalledWith({ where: { token: { in: ['ExponentPushToken[old]'] } } });
+    });
+
     it('reports an unreachable push service instead of throwing', async () => {
       global.fetch = jest.fn().mockRejectedValue(new Error('network down')) as any;
       const service = new PushService(makePrisma([{ token: 'ExponentPushToken[a]', userId: 'user-1' }]));

@@ -78,12 +78,19 @@ export class PushService {
    */
   async sendTest(userId: string): Promise<{ devices: number; accepted: number; problems: string[] }> {
     try {
-      const { ticketIds, ...outcome } = await this.deliver([userId], 'Test alert', 'If you can hear this, alerts from NG Home are working.', { type: 'TEST' });
+      const { tickets, ...outcome } = await this.deliver([userId], 'Test alert', 'If you can hear this, alerts from NG Home are working.', { type: 'TEST' });
       // Expo says "accepted" as soon as it has the message. Whether Apple or Google then took it is only told in the
       // receipt a few seconds later, and that is where a wrong or missing push key shows up.
-      if (ticketIds.length > 0) {
+      if (tickets.length > 0) {
         await new Promise((r) => setTimeout(r, RECEIPT_WAIT_MS));
-        outcome.problems.push(...(await this.receiptProblems(ticketIds)));
+        const { problems, gone } = await this.receiptProblems(tickets.map((t) => t.id));
+        outcome.problems.push(...problems);
+        // A phone that no longer has the app is not a failed alert: forget it and count only the phones that are left.
+        if (gone.length > 0) {
+          await this.forget(tickets.filter((t) => gone.includes(t.id)).map((t) => t.token));
+          outcome.devices -= gone.length;
+          outcome.accepted -= gone.length;
+        }
       }
       return outcome;
     } catch (err) {
@@ -91,25 +98,37 @@ export class PushService {
     }
   }
 
-  /** Asks Expo what Apple and Google did with accepted messages. Returns one line per failure; empty when all went. */
-  private async receiptProblems(ticketIds: string[]): Promise<string[]> {
+  /**
+   * Asks Expo what Apple and Google did with accepted messages. `problems` is one line per failure, empty when all went;
+   * `gone` is the tickets whose phone no longer has the app.
+   */
+  private async receiptProblems(ticketIds: string[]): Promise<{ problems: string[]; gone: string[] }> {
+    const only = (problem: string) => ({ problems: [problem], gone: [] });
     try {
       const res = await fetch(EXPO_RECEIPTS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ ids: ticketIds }),
       });
-      if (!res.ok) return [`The delivery check answered HTTP ${res.status}.`];
+      if (!res.ok) return only(`The delivery check answered HTTP ${res.status}.`);
       const json = (await res.json()) as { data?: Record<string, ExpoPushResult> };
-      const receipts = Object.values(json.data ?? {});
-      const found = receipts.filter((r) => r.status === 'error');
+      const receipts = Object.entries(json.data ?? {});
+      const found = receipts.filter(([, r]) => r.status === 'error');
       if (found.length === 0 && receipts.length < ticketIds.length) {
-        return ['Expo had not finished delivering yet. Wait a minute and check the phone again.'];
+        return only('Expo had not finished delivering yet. Wait a minute and check the phone again.');
       }
-      return found.map((r) => `${r.details?.error ?? 'unknown'}${r.message ? ` — ${r.message}` : ''}`);
+      const gone = found.filter(([, r]) => r.details?.error === 'DeviceNotRegistered').map(([id]) => id);
+      const problems = found
+        .filter(([id]) => !gone.includes(id))
+        .map(([, r]) => `${r.details?.error ?? 'unknown'}${r.message ? ` — ${r.message}` : ''}`);
+      return { problems, gone };
     } catch (err) {
-      return [`Could not check delivery: ${err}`];
+      return only(`Could not check delivery: ${err}`);
     }
+  }
+
+  private async forget(tokens: string[]): Promise<void> {
+    await this.prisma.pushToken.deleteMany({ where: { token: { in: tokens } } });
   }
 
   private async deliver(
@@ -117,9 +136,9 @@ export class PushService {
     title: string,
     body: string,
     data?: Record<string, unknown>,
-  ): Promise<{ devices: number; accepted: number; problems: string[]; ticketIds: string[] }> {
+  ): Promise<{ devices: number; accepted: number; problems: string[]; tickets: { id: string; token: string }[] }> {
     const tokens = await this.prisma.pushToken.findMany({ where: { userId: { in: userIds } } });
-    const outcome = { devices: tokens.length, accepted: 0, problems: [] as string[], ticketIds: [] as string[] };
+    const outcome = { devices: tokens.length, accepted: 0, problems: [] as string[], tickets: [] as { id: string; token: string }[] };
     if (tokens.length === 0) return outcome;
 
     const messages = tokens.map((t) => ({
@@ -155,24 +174,26 @@ export class PushService {
       (json.data ?? []).forEach((result, idx) => {
         if (result.status === 'ok') {
           outcome.accepted += 1;
-          if (result.id) outcome.ticketIds.push(result.id);
+          if (result.id) outcome.tickets.push({ id: result.id, token: batch[idx].to });
           return;
         }
         // Anything other than "accepted" is worth seeing in the server log: a missing Firebase key on the
         // Expo account (InvalidCredentials), a rate limit, a message that is too big. Without this a push
         // that never arrives leaves no trace anywhere.
+        if (result.details?.error === 'DeviceNotRegistered') {
+          // Forgotten below, so it is neither a phone to count nor a problem to report.
+          staleTokens.push(batch[idx].to);
+          outcome.devices -= 1;
+          return;
+        }
         const why = `${result.details?.error ?? 'unknown'}${result.message ? ` — ${result.message}` : ''}`;
         this.logger.warn(`Expo push rejected: ${why}`);
         outcome.problems.push(why);
-        // DeviceNotRegistered means the app was uninstalled or the token
-        // otherwise expired on Expo's side — stop sending to it, it will
-        // never succeed again until the device re-registers a new one.
-        if (result.details?.error === 'DeviceNotRegistered') staleTokens.push(batch[idx].to);
       });
     }
 
     if (staleTokens.length > 0) {
-      await this.prisma.pushToken.deleteMany({ where: { token: { in: staleTokens } } });
+      await this.forget(staleTokens);
     }
     return outcome;
   }
