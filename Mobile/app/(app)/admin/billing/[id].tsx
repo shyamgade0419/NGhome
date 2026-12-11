@@ -363,7 +363,8 @@ export default function BillingDetailScreen() {
         renderItem={({ item }) => (
           <BillRow
             bill={item}
-            isAdmin={canGenerate || canPublish || canClose}
+            // A closed month still takes payments: dues left on it, a late fine for one, are paid afterwards.
+            isAdmin={canGenerate || canPublish || canClose || status === 'CLOSED'}
             reminder={reminderFor(item.id)}
             onMarkPaid={setPayBill}
           />
